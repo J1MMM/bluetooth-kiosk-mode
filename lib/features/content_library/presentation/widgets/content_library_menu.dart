@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/constants.dart';
+import '../../domain/entities/media_entity.dart';
 
 class ContentLibraryMenu extends StatelessWidget {
   final VoidCallback allContent;
   final VoidCallback movieContent;
   final VoidCallback musicContent;
   final VoidCallback dialogueContent;
+  final MediaType? selectedFilter; // null means "All Content" is selected
 
   const ContentLibraryMenu({
     required this.allContent,
     required this.movieContent,
     required this.musicContent,
     required this.dialogueContent,
+    this.selectedFilter,
     super.key,
   });
 
@@ -21,72 +24,67 @@ class ContentLibraryMenu extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(0, 0, 0, AppSizes.spaceS),
       child: Row(
         children: [
-          SizedBox(
-            height: AppSizes.buttonHeight,
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.textOnPrimary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppSizes.radiusS),
-                ),
-              ),
-              onPressed: allContent,
-              child: Text(
-                AppStrings.allContent,
-                style: Theme.of(context).textTheme.labelSmall,
-              ),
-            ),
+          _buildFilterButton(
+            context: context,
+            label: AppStrings.allContent,
+            onPressed: allContent,
+            isSelected: selectedFilter == null,
           ),
           const SizedBox(width: AppSizes.spaceS),
-          SizedBox(
-            height: AppSizes.buttonHeight,
-            child: OutlinedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.background,
-                foregroundColor: AppColors.textPrimary,
-                side: const BorderSide(color: AppColors.lightGrey),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(5),
-                ),
-              ),
-              onPressed: movieContent,
-              child: Text("Movies", style: TextStyle(fontSize: 11)),
-            ),
+          _buildFilterButton(
+            context: context,
+            label: AppStrings.movies,
+            onPressed: movieContent,
+            isSelected: selectedFilter == MediaType.movie,
           ),
-          SizedBox(width: 10),
-          SizedBox(
-            height: 25,
-            child: OutlinedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: Color(0xFF030211),
-                side: BorderSide(color: Color.fromARGB(255, 226, 226, 226)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(5),
-                ),
-              ),
-              onPressed: musicContent,
-              child: Text("Music", style: TextStyle(fontSize: 11)),
-            ),
+          const SizedBox(width: AppSizes.spaceS),
+          _buildFilterButton(
+            context: context,
+            label: AppStrings.music,
+            onPressed: musicContent,
+            isSelected: selectedFilter == MediaType.music,
           ),
-          SizedBox(width: 10),
-          SizedBox(
-            height: 25,
-            child: OutlinedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: Color(0xFF030211),
-                side: BorderSide(color: Color.fromARGB(255, 226, 226, 226)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(5),
-                ),
-              ),
-              onPressed: dialogueContent,
-              child: Text("Dialogue", style: TextStyle(fontSize: 11)),
-            ),
+          const SizedBox(width: AppSizes.spaceS),
+          _buildFilterButton(
+            context: context,
+            label: AppStrings.dialogue,
+            onPressed: dialogueContent,
+            isSelected: selectedFilter == MediaType.dialogue,
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildFilterButton({
+    required BuildContext context,
+    required String label,
+    required VoidCallback onPressed,
+    required bool isSelected,
+  }) {
+    return SizedBox(
+      height: AppSizes.buttonHeight,
+      child: OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          backgroundColor:
+              isSelected ? AppColors.primary : AppColors.background,
+          foregroundColor:
+              isSelected ? AppColors.textOnPrimary : AppColors.textPrimary,
+          side: BorderSide(
+            color: isSelected ? AppColors.primary : AppColors.lightGrey,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppSizes.radiusS),
+          ),
+        ),
+        onPressed: onPressed,
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+          ),
+        ),
       ),
     );
   }

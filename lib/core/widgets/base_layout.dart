@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:soundbar_kiosk_app/presentation/shared/layout/mobile_layout.dart';
-import 'package:soundbar_kiosk_app/presentation/shared/layout/tablet_landscape_layout.dart';
-import 'package:soundbar_kiosk_app/presentation/shared/layout/tablet_portrait_layout.dart';
+import '../constants/constants.dart';
+import 'mobile_layout.dart';
+import 'tablet_landscape_layout.dart';
+import 'tablet_portrait_layout.dart';
 
 class BaseLayout extends StatelessWidget {
   final Widget connectionContent;
@@ -21,9 +22,7 @@ class BaseLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
-    // final bool isTablet = screenWidth > screenHeight;
-    // final bool isTablet = screenWidth > 1024;
-    final bool isTablet = screenWidth > 600;
+    final bool isTablet = screenWidth > AppSizes.tabletBreakpoint;
 
     if (isTablet && screenWidth > screenHeight) {
       // Landscape tablet

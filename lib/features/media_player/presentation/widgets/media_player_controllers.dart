@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:soundbar_kiosk_app/data/sample_media_content.dart';
-import 'package:soundbar_kiosk_app/features/media_player/presentation/widgets/controller_buttons.dart';
-import 'package:soundbar_kiosk_app/features/media_player/presentation/widgets/controller_seekbar.dart';
-
 import 'package:video_player/video_player.dart';
 import 'package:just_audio/just_audio.dart';
+import '../../../content_library/content_library.dart';
+import 'controller_buttons.dart';
+import 'controller_seekbar.dart';
 
 class MediaPlayerSection extends StatefulWidget {
-  final Media media;
+  final MediaModel media;
 
   const MediaPlayerSection({super.key, required this.media});
 
@@ -38,7 +37,7 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
   }
 
   void _initPlayer() {
-    if (widget.media.mediaIcon == MediaType.movie) {
+    if (widget.media.type == MediaType.movie) {
       _videoController = VideoPlayerController.network(widget.media.url)
         ..initialize().then((_) {
           setState(() {
@@ -97,7 +96,7 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
       children: [
         Expanded(
           child:
-              widget.media.mediaIcon == MediaType.movie
+              widget.media.type == MediaType.movie
                   ? (_videoController != null &&
                           _videoController!.value.isInitialized
                       ? AspectRatio(

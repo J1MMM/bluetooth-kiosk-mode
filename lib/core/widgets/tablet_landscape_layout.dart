@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:soundbar_kiosk_app/presentation/shared/widgets/tabletWidgets/custom_appbar.dart';
-import 'package:soundbar_kiosk_app/presentation/shared/widgets/tabletWidgets/custom_footer.dart';
+import '../constants/constants.dart';
+import '../../presentation/shared/widgets/tabletWidgets/custom_appbar.dart';
+import '../../presentation/shared/widgets/tabletWidgets/custom_footer.dart';
 
 class TabletLandscapeLayout extends StatelessWidget {
   final Widget connectionContent;
@@ -19,15 +20,15 @@ class TabletLandscapeLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(16.0),
+          padding: const EdgeInsets.all(AppSizes.paddingL),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               CustomAppbar(
-                title: 'Sony Logo',
+                title: AppStrings.sonyLogo,
                 subTitle: 'Experience Sony premium audio quality.',
               ),
               SizedBox(height: 10),

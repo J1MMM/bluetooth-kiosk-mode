@@ -42,4 +42,15 @@ class AppStrings {
   static const String loadingMedia = 'Loading media...';
   static const String connectingDevice = 'Connecting to device...';
   static const String buffering = 'Buffering...';
+
+  // Kiosk mode
+  static const String adminSettings = 'Admin Settings';
+  static const String enterAdminPin = 'Enter Admin PIN';
+  static const String kioskMode = 'Kiosk Mode';
+  static const String kioskModeEnabled = 'Kiosk mode enabled';
+  static const String kioskModeDisabled = 'Kiosk mode disabled';
+  static const String enableKioskMode = 'Enable Kiosk Mode';
+  static const String disableKioskMode = 'Disable Kiosk Mode';
+  static const String emergencyExit = 'Emergency Exit';
+  static const String configureExperience = 'Configure Experience';
 }

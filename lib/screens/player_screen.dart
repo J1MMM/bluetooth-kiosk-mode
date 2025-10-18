@@ -1,11 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:soundbar_kiosk_app/data/sample_media_content.dart';
-import 'package:soundbar_kiosk_app/data/sample_paired_devices.dart';
-import 'package:soundbar_kiosk_app/features/content_library/presentation/widgets/content_library_menu.dart';
-import 'package:soundbar_kiosk_app/features/content_library/presentation/widgets/media_content_container.dart';
-import 'package:soundbar_kiosk_app/features/device_management/presentation/widgets/available_devices_container.dart';
-import 'package:soundbar_kiosk_app/features/media_player/presentation/widgets/media_player_controllers.dart';
-import 'package:soundbar_kiosk_app/presentation/shared/layout/base_layout.dart';
+import '../core/core.dart';
+import '../features/content_library/content_library.dart';
+import '../features/device_management/device_management.dart';
+import '../features/media_player/media_player.dart';
 
 class PlayerScreen extends StatefulWidget {
   // static const routeName = '/PlayerDemo';
@@ -17,24 +14,24 @@ class PlayerScreen extends StatefulWidget {
 }
 
 class _PlayerScreenState extends State<PlayerScreen> {
-  late List<Device> devices;
-  late List<Media> media;
-  Media? activeMedia;
+  late List<DeviceModel> devices;
+  late List<MediaModel> media;
+  late List<MediaModel> allMedia; // Store all media for filtering
+  MediaModel? activeMedia;
+
+  // Current filter state
+  MediaType? _currentFilter; // null means "All Content"
+
+  // Data sources
+  final _deviceDataSource = SampleDeviceDataSource();
+  final _mediaDataSource = SampleMediaDataSource();
 
   @override
   void initState() {
     super.initState();
-    devices = List<Device>.from(sampleDevices);
-    // media = List<Media>.from(sampleMedia);
-
-    // final allMediaSamples = [
-    //   ...sampleMusicList,
-    //   ...sampleVideoList,
-    //   ...sampleDialogueList,
-    // ];
-    // media = allMediaSamples;
-
-    media = [...sampleMusicList, ...sampleVideoList, ...sampleDialogueList];
+    devices = _deviceDataSource.getAllDevices();
+    allMedia = _mediaDataSource.getAllMedia();
+    media = List.from(allMedia); // Start with all media displayed
   }
 
   void _toggleStatus(int index) {
@@ -61,15 +58,41 @@ class _PlayerScreenState extends State<PlayerScreen> {
       final selected = media[index];
       final newStatus = !selected.isPlaying;
 
-      // Reset all other media items
-      media = media.map((m) => m.copyWith(isPlaying: false)).toList();
+      // Reset all media items in allMedia list
+      allMedia = allMedia.map((m) => m.copyWith(isPlaying: false)).toList();
 
-      // Update the selected media
-      media[index] = selected.copyWith(isPlaying: newStatus);
+      // Find and update the selected media in allMedia
+      final selectedIndex = allMedia.indexWhere((m) => m.id == selected.id);
+      if (selectedIndex != -1) {
+        allMedia[selectedIndex] = allMedia[selectedIndex].copyWith(
+          isPlaying: newStatus,
+        );
+      }
+
+      // Update the filtered media list
+      _applyCurrentFilter();
 
       // Set or unset the active media
-      activeMedia = newStatus ? media[index] : null;
+      activeMedia =
+          newStatus && selectedIndex != -1 ? allMedia[selectedIndex] : null;
     });
+  }
+
+  void _filterContent(MediaType? filterType) {
+    setState(() {
+      _currentFilter = filterType;
+      _applyCurrentFilter();
+    });
+  }
+
+  void _applyCurrentFilter() {
+    if (_currentFilter == null) {
+      // Show all content
+      media = List.from(allMedia);
+    } else {
+      // Filter by type
+      media = allMedia.where((item) => item.type == _currentFilter).toList();
+    }
   }
 
   IconData _getMediaType(MediaType type) {
@@ -86,11 +109,35 @@ class _PlayerScreenState extends State<PlayerScreen> {
   (String title, Color bgColor, Color fgColor) _getChipData(MediaType type) {
     switch (type) {
       case MediaType.music:
-        return ('Music', Colors.green.shade100, Colors.green.shade600);
+        return (
+          AppStrings.mediaTypeMusic,
+          AppColors.musicBackground,
+          AppColors.musicForeground,
+        );
       case MediaType.movie:
-        return ('Movie', Colors.lightBlue.shade100, Colors.blue.shade600);
+        return (
+          AppStrings.mediaTypeMovie,
+          AppColors.movieBackground,
+          AppColors.movieForeground,
+        );
       case MediaType.dialogue:
-        return ('Dialogue', Colors.orange.shade100, Colors.deepOrange);
+        return (
+          AppStrings.mediaTypeDialogue,
+          AppColors.dialogueBackground,
+          AppColors.dialogueForeground,
+        );
+    }
+  }
+
+  String _formatDuration(Duration duration) {
+    final hours = duration.inHours;
+    final minutes = duration.inMinutes.remainder(60);
+    final seconds = duration.inSeconds.remainder(60);
+
+    if (hours > 0) {
+      return '$hours:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+    } else {
+      return '$minutes:${seconds.toString().padLeft(2, '0')}';
     }
   }
 
@@ -125,7 +172,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             }
 
             return AvailableDeviceContainer(
-              deviceName: device.deviceName,
+              deviceName: device.name,
               deviceFeat: device.features,
               onPressed: () => _toggleStatus(index),
               connectionButton: buttonText,
@@ -145,10 +192,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ),
 
       contentLibraryMenu: ContentLibraryMenu(
-        allContent: () {},
-        movieContent: () {},
-        musicContent: () {},
-        dialogueContent: () {},
+        allContent: () => _filterContent(null),
+        movieContent: () => _filterContent(MediaType.movie),
+        musicContent: () => _filterContent(MediaType.music),
+        dialogueContent: () => _filterContent(MediaType.dialogue),
+        selectedFilter: _currentFilter,
       ),
       mediaContent: Expanded(
         child: ListView.builder(
@@ -157,18 +205,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
             final item = media[index];
             final isPlaying = item.isPlaying;
             final (chipTitle, chipBgColor, chipFgColor) = _getChipData(
-              item.mediaIcon,
+              item.type,
             );
 
             return MediaContentContainer(
-              mediaIcons: _getMediaType(item.mediaIcon),
+              mediaIcons: _getMediaType(item.type),
               mediaTitle: item.title,
               chipTitle: chipTitle,
-              chipIcon: _getMediaType(item.mediaIcon),
+              chipIcon: _getMediaType(item.type),
               chipBgColor: chipBgColor,
               chipFgColor: chipFgColor,
               mediaDesc: item.description,
-              mediaDuration: item.duration,
+              mediaDuration: _formatDuration(item.duration),
               buttonIcons:
                   isPlaying ? Icons.stop_rounded : Icons.play_arrow_rounded,
               buttonText: isPlaying ? 'Stop' : 'Play',

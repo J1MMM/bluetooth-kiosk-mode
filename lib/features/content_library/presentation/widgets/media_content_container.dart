@@ -1,20 +1,19 @@
-
 import 'package:flutter/material.dart';
 
 class MediaContentContainer extends StatelessWidget {
-      final String mediaTitle;
-      final String mediaDesc;
-      final String mediaDuration;
-      final IconData mediaIcons;
-      final VoidCallback onPressed;
-      final IconData buttonIcons;
-      final String buttonText;
-      final Color bgcolor;
-      final Color fgcolor;
-      final String chipTitle;
-      final IconData chipIcon;
-      final Color chipBgColor;
-      final Color chipFgColor;
+  final String mediaTitle;
+  final String mediaDesc;
+  final String mediaDuration;
+  final IconData mediaIcons;
+  final VoidCallback onPressed;
+  final IconData buttonIcons;
+  final String buttonText;
+  final Color bgcolor;
+  final Color fgcolor;
+  final String chipTitle;
+  final IconData chipIcon;
+  final Color chipBgColor;
+  final Color chipFgColor;
 
   const MediaContentContainer({
     required this.mediaTitle,
@@ -30,8 +29,8 @@ class MediaContentContainer extends StatelessWidget {
     required this.chipIcon,
     required this.chipBgColor,
     required this.chipFgColor,
-    super.key
-    });
+    super.key,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -56,112 +55,101 @@ class MediaContentContainer extends StatelessWidget {
           Container(
             decoration: BoxDecoration(
               color: Color.fromARGB(255, 226, 226, 226),
-              borderRadius: BorderRadius.circular(5)
+              borderRadius: BorderRadius.circular(5),
             ),
             padding: EdgeInsets.all(12.0),
             child: Icon(mediaIcons),
           ),
-          SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    mediaTitle,
-                    style: TextStyle(fontSize: 13),
-                  ),
-                  SizedBox(width: 15),
-                  Container(
-                    padding: EdgeInsets.symmetric(horizontal: 4.0, vertical: 2.0),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(2.0),
-                      color: chipBgColor
-                      // color: Color.fromARGB(219, 244, 203, 147)
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          chipIcon,
-                          size: 11,
-                          color: chipFgColor,
-                          // color: Color.fromARGB(219, 175, 104, 6),
-                        ),
-                        SizedBox(width: 3),
-                        Text(
-                          chipTitle,
-                          // 'Chip',
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w600,
-                            color: chipFgColor
-                            // color: Color.fromARGB(219, 175, 104, 6)
+          Spacer(),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(mediaTitle, style: TextStyle(fontSize: 13)),
+                    SizedBox(width: 15),
+                    Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 4.0,
+                        vertical: 2.0,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(2.0),
+                        color: chipBgColor,
+                        // color: Color.fromARGB(219, 244, 203, 147)
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            chipIcon,
+                            size: 11,
+                            color: chipFgColor,
+                            // color: Color.fromARGB(219, 175, 104, 6),
+                          ),
+                          SizedBox(width: 3),
+                          Text(
+                            chipTitle,
+                            // 'Chip',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w600,
+                              color: chipFgColor,
                             ),
-                        ),
-                      ],
-                    )
-                  )
-                ],
-              ),
-              Spacer(),
-              Text(
-                mediaDesc,
-                style: TextStyle(
-                  fontSize: 10,
-                  color: Colors.grey
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              Spacer(),
-              Row(
-                children: [
-                  Icon(
-                    Icons.access_time_rounded,
-                    size: 11,
-                    color: Colors.grey,
+                Spacer(),
+                Text(
+                  mediaDesc,
+                  style: TextStyle(fontSize: 10, color: Colors.grey),
+                ),
+                Spacer(),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.access_time_rounded,
+                      size: 11,
+                      color: Colors.grey,
                     ),
-                  SizedBox(width: 3),
-                  Text(
-                    mediaDuration,
-                    style: TextStyle(
-                      fontSize: 9,
-                      color: Colors.grey
+                    SizedBox(width: 3),
+                    Text(
+                      mediaDuration,
+                      style: TextStyle(fontSize: 9, color: Colors.grey),
                     ),
-                  ),
-                ],
-              )
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
           Spacer(),
           SizedBox(
-            width: 70,
+            width: 60,
             height: 30,
             child: ElevatedButton(
               onPressed: onPressed,
               style: ElevatedButton.styleFrom(
                 backgroundColor: bgcolor,
                 foregroundColor: fgcolor,
-                padding: EdgeInsets.symmetric(horizontal: 10,),
+                padding: EdgeInsets.symmetric(horizontal: 10),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(5),
                 ),
-                
               ),
               child: Row(
                 children: [
                   Icon(buttonIcons),
-                  Text(
-                    buttonText,
-                    style: TextStyle(
-                      fontSize: 10,
-                    ),
-                  ),
+                  Text(buttonText, style: TextStyle(fontSize: 10)),
                 ],
-              )
+              ),
             ),
-          )
+          ),
         ],
-      )
+      ),
     );
   }
 }
-
