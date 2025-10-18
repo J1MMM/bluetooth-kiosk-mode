@@ -29,10 +29,6 @@ class CustomAppbar extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Text(
-              //   title,
-              //   style: TextStyle(color: Color(0xFF030211), fontSize: 20),
-              // ),
               // Replace with image from assets/icon/sony_logo.svg
               SvgPicture.asset('assets/icons/sony_logo.svg', height: 24),
               Text(
