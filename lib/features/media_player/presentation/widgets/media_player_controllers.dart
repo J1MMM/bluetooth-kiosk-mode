@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:soudbar_kiosk_app/data/sample_media_content.dart';
-import 'package:soudbar_kiosk_app/presentation/shared/widgets/mediaPlayer/controller_buttons.dart';
-import 'package:soudbar_kiosk_app/presentation/shared/widgets/mediaPlayer/controller_seekbar.dart';
+import 'package:soundbar_kiosk_app/data/sample_media_content.dart';
+import 'package:soundbar_kiosk_app/features/media_player/presentation/widgets/controller_buttons.dart';
+import 'package:soundbar_kiosk_app/features/media_player/presentation/widgets/controller_seekbar.dart';
+
 import 'package:video_player/video_player.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -95,35 +96,34 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
     return Column(
       children: [
         Expanded(
-          child: widget.media.mediaIcon == MediaType.movie
-              ? (_videoController != null && _videoController!.value.isInitialized
-                  ? AspectRatio(
-                      aspectRatio: _videoController!.value.aspectRatio,
-                      child: VideoPlayer(_videoController!),
-                    )
-                  : const Center(child: CircularProgressIndicator()))
-              : Container(
-                  decoration: BoxDecoration(
-                    color: Colors.black12,
-                    borderRadius: BorderRadius.circular(12.0),
-                  ),
-                  child: const Center(
-                    child: 
-                    // Text(
-                    //   'Album Photo',
-                    //   style: TextStyle(fontSize: 18),
-                    // ),
-                    Icon(
-                      Icons.music_note_rounded,
-                      size: 100,
+          child:
+              widget.media.mediaIcon == MediaType.movie
+                  ? (_videoController != null &&
+                          _videoController!.value.isInitialized
+                      ? AspectRatio(
+                        aspectRatio: _videoController!.value.aspectRatio,
+                        child: VideoPlayer(_videoController!),
+                      )
+                      : const Center(child: CircularProgressIndicator()))
+                  : Container(
+                    decoration: BoxDecoration(
+                      color: Colors.black12,
+                      borderRadius: BorderRadius.circular(12.0),
+                    ),
+                    child: const Center(
+                      child:
+                      // Text(
+                      //   'Album Photo',
+                      //   style: TextStyle(fontSize: 18),
+                      // ),
+                      Icon(Icons.music_note_rounded, size: 100),
                     ),
                   ),
-                ),
         ),
         const SizedBox(height: 10),
         Text(
-          widget.media.title, 
-          style: Theme.of(context).textTheme.titleMedium
+          widget.media.title,
+          style: Theme.of(context).textTheme.titleMedium,
         ),
         SeekBar(
           currentPosition: _position,
@@ -139,9 +139,8 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
         if (_audioPlayer != null)
           PlayControls(audioPlayer: _audioPlayer!)
         else if (_videoController != null)
-          PlayControls(videoController: _videoController!)
+          PlayControls(videoController: _videoController!),
       ],
     );
   }
 }
-

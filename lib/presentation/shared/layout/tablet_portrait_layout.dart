@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:soudbar_kiosk_app/presentation/shared/widgets/tabletWidgets/custom_appbar.dart';
-import 'package:soudbar_kiosk_app/presentation/shared/widgets/tabletWidgets/custom_footer.dart';
+import 'package:soundbar_kiosk_app/presentation/shared/widgets/tabletWidgets/custom_appbar.dart';
+import 'package:soundbar_kiosk_app/presentation/shared/widgets/tabletWidgets/custom_footer.dart';
 
 class TabletPortraitLayout extends StatelessWidget {
   final Widget connectionContent;
@@ -20,28 +20,30 @@ class TabletPortraitLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      body: 
-      SafeArea(
+      body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               CustomAppbar(
-              title: 'Sony Logo', 
-              subTitle: 'Experience Sony premium audio quality.'
+                title: 'Sony Logo',
+                subTitle: 'Experience Sony premium audio quality.',
               ),
-              SizedBox(height: 10,),
+              SizedBox(height: 10),
               Expanded(
                 child: Column(
                   children: [
                     Expanded(
                       flex: 2,
-                      child:  Container(
+                      child: Container(
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Color(0xFFDDDDDD), width: 1),
+                          border: Border.all(
+                            color: Color(0xFFDDDDDD),
+                            width: 1,
+                          ),
                           boxShadow: [
                             BoxShadow(
                               color: Colors.black.withOpacity(0.05),
@@ -52,14 +54,14 @@ class TabletPortraitLayout extends StatelessWidget {
                         ),
                         child: Padding(
                           padding: const EdgeInsets.all(10.0),
-                          child:  Column(
+                          child: Column(
                             children: [
                               Container(
                                 padding: EdgeInsets.fromLTRB(0, 0, 0, 10),
                                 child: Row(
                                   children: [
                                     Icon(Icons.bluetooth_rounded),
-                                    Text('Connected Sony Devices')
+                                    Text('Connected Sony Devices'),
                                   ],
                                 ),
                               ),
@@ -76,7 +78,10 @@ class TabletPortraitLayout extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Color(0xFFDDDDDD), width: 1),
+                          border: Border.all(
+                            color: Color(0xFFDDDDDD),
+                            width: 1,
+                          ),
                           boxShadow: [
                             BoxShadow(
                               color: Colors.black.withOpacity(0.05),
@@ -91,11 +96,14 @@ class TabletPortraitLayout extends StatelessWidget {
                     SizedBox(height: 10),
                     Expanded(
                       flex: 2,
-                      child:  Container(
+                      child: Container(
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Color(0xFFDDDDDD), width: 1),
+                          border: Border.all(
+                            color: Color(0xFFDDDDDD),
+                            width: 1,
+                          ),
                           boxShadow: [
                             BoxShadow(
                               color: Colors.black.withOpacity(0.05),
@@ -106,13 +114,13 @@ class TabletPortraitLayout extends StatelessWidget {
                         ),
                         child: Padding(
                           padding: const EdgeInsets.all(10.0),
-                          child:  Column(
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text('Demo Content Library'),
                               SizedBox(height: 5),
                               contentLibraryMenu,
-                              mediaContent
+                              mediaContent,
                             ],
                           ),
                         ),
@@ -121,12 +129,10 @@ class TabletPortraitLayout extends StatelessWidget {
                   ],
                 ),
               ),
-              SizedBox(height: 10,),
-              CustomFooter(
-                systemStatus: 'System Active'
-              )
+              SizedBox(height: 10),
+              CustomFooter(systemStatus: 'System Active'),
             ],
-          )
+          ),
         ),
       ),
     );

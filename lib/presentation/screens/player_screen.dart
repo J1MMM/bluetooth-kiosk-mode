@@ -1,17 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:soudbar_kiosk_app/data/sample_media_content.dart';
-import 'package:soudbar_kiosk_app/data/sample_paired_devices.dart';
-import 'package:soudbar_kiosk_app/presentation/shared/layout/base_layout.dart';
-import 'package:soudbar_kiosk_app/presentation/shared/widgets/available_devices_container.dart';
-import 'package:soudbar_kiosk_app/presentation/shared/widgets/content_library_menu.dart';
-import 'package:soudbar_kiosk_app/presentation/shared/widgets/mediaPlayer/media_player_controllers.dart';
-// import 'package:soudbar_kiosk_app/presentation/shared/widgets/mediaPlayer/controller_seekbar.dart';
-// import 'package:soudbar_kiosk_app/presentation/shared/widgets/mediaPlayer/controller_buttons.dart';
-import 'package:soudbar_kiosk_app/presentation/shared/widgets/media_content_container.dart';
+import 'package:soundbar_kiosk_app/data/sample_media_content.dart';
+import 'package:soundbar_kiosk_app/data/sample_paired_devices.dart';
+import 'package:soundbar_kiosk_app/features/content_library/presentation/widgets/content_library_menu.dart';
+import 'package:soundbar_kiosk_app/features/content_library/presentation/widgets/media_content_container.dart';
+import 'package:soundbar_kiosk_app/features/device_management/presentation/widgets/available_devices_container.dart';
+import 'package:soundbar_kiosk_app/features/media_player/presentation/widgets/media_player_controllers.dart';
+import 'package:soundbar_kiosk_app/presentation/shared/layout/base_layout.dart';
 
 class PlayerScreen extends StatefulWidget {
   // static const routeName = '/PlayerDemo';
-  
+
   const PlayerScreen({super.key});
 
   @override
@@ -22,7 +20,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   late List<Device> devices;
   late List<Media> media;
   Media? activeMedia;
-
 
   @override
   void initState() {
@@ -37,11 +34,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // ];
     // media = allMediaSamples;
 
-    media = [
-      ...sampleMusicList,
-      ...sampleVideoList,
-      ...sampleDialogueList,
-    ];
+    media = [...sampleMusicList, ...sampleVideoList, ...sampleDialogueList];
   }
 
   void _toggleStatus(int index) {
@@ -73,7 +66,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
       // Update the selected media
       media[index] = selected.copyWith(isPlaying: newStatus);
-      
+
       // Set or unset the active media
       activeMedia = newStatus ? media[index] : null;
     });
@@ -82,29 +75,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
   IconData _getMediaType(MediaType type) {
     switch (type) {
       case MediaType.music:
-        return 
-        Icons.music_note_rounded;
+        return Icons.music_note_rounded;
       case MediaType.movie:
         return Icons.local_movies_rounded;
       case MediaType.dialogue:
         return Icons.voice_chat;
-
     }
   }
 
   (String title, Color bgColor, Color fgColor) _getChipData(MediaType type) {
-  switch (type) {
-    case MediaType.music:
-      return ('Music', Colors.green.shade100, Colors.green.shade600);
-    case MediaType.movie:
-      return ('Movie', Colors.lightBlue.shade100, Colors.blue.shade600);
-    case MediaType.dialogue:
-      return ('Dialogue', Colors.orange.shade100, Colors.deepOrange);
+    switch (type) {
+      case MediaType.music:
+        return ('Music', Colors.green.shade100, Colors.green.shade600);
+      case MediaType.movie:
+        return ('Movie', Colors.lightBlue.shade100, Colors.blue.shade600);
+      case MediaType.dialogue:
+        return ('Dialogue', Colors.orange.shade100, Colors.deepOrange);
+    }
   }
-}
 
-  
- @override
+  @override
   Widget build(BuildContext context) {
     return BaseLayout(
       connectionContent: Expanded(
@@ -148,24 +138,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
       mediaPlayerContent: Padding(
         padding: EdgeInsets.symmetric(horizontal: 10.0, vertical: 10.0),
-        child: activeMedia != null
-          ? MediaPlayerSection(media: activeMedia!)
-          : Center(child: Text('Select media to play')),
+        child:
+            activeMedia != null
+                ? MediaPlayerSection(media: activeMedia!)
+                : Center(child: Text('Select media to play')),
       ),
 
-      contentLibraryMenu: ContentLibrabryMenu(
-        allContent: () {
-          
-        },
-        movieContent: () {
-          
-        },
-        musicContent: () {
-          
-        },
-        dialogueContent: () {
-          
-        },
+      contentLibraryMenu: ContentLibraryMenu(
+        allContent: () {},
+        movieContent: () {},
+        musicContent: () {},
+        dialogueContent: () {},
       ),
       mediaContent: Expanded(
         child: ListView.builder(
@@ -173,7 +156,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
           itemBuilder: (context, index) {
             final item = media[index];
             final isPlaying = item.isPlaying;
-            final (chipTitle, chipBgColor, chipFgColor) = _getChipData(item.mediaIcon);
+            final (chipTitle, chipBgColor, chipFgColor) = _getChipData(
+              item.mediaIcon,
+            );
 
             return MediaContentContainer(
               mediaIcons: _getMediaType(item.mediaIcon),
@@ -185,14 +170,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
               mediaDesc: item.description,
               mediaDuration: item.duration,
               buttonIcons:
-                  isPlaying ? Icons.stop_rounded : Icons. play_arrow_rounded,
+                  isPlaying ? Icons.stop_rounded : Icons.play_arrow_rounded,
               buttonText: isPlaying ? 'Stop' : 'Play',
-              bgcolor: isPlaying
-                  ? Color.fromARGB(255, 226, 226, 226)
-                  : Color(0xFF030211),
-              fgcolor: isPlaying
-                  ? Color(0xFF030211)
-                  : Colors.white,
+              bgcolor:
+                  isPlaying
+                      ? Color.fromARGB(255, 226, 226, 226)
+                      : Color(0xFF030211),
+              fgcolor: isPlaying ? Color(0xFF030211) : Colors.white,
               onPressed: () => _togglePlay(index),
             );
           },

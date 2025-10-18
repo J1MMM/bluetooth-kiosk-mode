@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:soudbar_kiosk_app/presentation/screens/player_screen.dart';
+import 'package:soundbar_kiosk_app/core/core.dart';
+import 'package:soundbar_kiosk_app/presentation/screens/player_screen.dart';
 
 void main() {
   runApp(const MyApp());
@@ -13,12 +14,9 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Soundbar Demo Station',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.white),
-      ),
+      title: AppStrings.appTitle,
+      theme: AppTheme.lightTheme,
       home: const PlayerScreen(),
     );
   }
 }
-

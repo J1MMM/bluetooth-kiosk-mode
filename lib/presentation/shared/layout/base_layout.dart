@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:soudbar_kiosk_app/presentation/shared/layout/mobile_layout.dart';
-import 'package:soudbar_kiosk_app/presentation/shared/layout/tablet_landscape_layout.dart';
-import 'package:soudbar_kiosk_app/presentation/shared/layout/tablet_portrait_layout.dart';
+import 'package:soundbar_kiosk_app/presentation/shared/layout/mobile_layout.dart';
+import 'package:soundbar_kiosk_app/presentation/shared/layout/tablet_landscape_layout.dart';
+import 'package:soundbar_kiosk_app/presentation/shared/layout/tablet_portrait_layout.dart';
 
 class BaseLayout extends StatelessWidget {
   final Widget connectionContent;
@@ -15,7 +15,7 @@ class BaseLayout extends StatelessWidget {
     required this.mediaPlayerContent,
     required this.mediaContent,
     required this.contentLibraryMenu,
-    });
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +25,7 @@ class BaseLayout extends StatelessWidget {
     // final bool isTablet = screenWidth > 1024;
     final bool isTablet = screenWidth > 600;
 
-  if (isTablet && screenWidth > screenHeight) {
+    if (isTablet && screenWidth > screenHeight) {
       // Landscape tablet
       return TabletLandscapeLayout(
         connectionContent: connectionContent,
