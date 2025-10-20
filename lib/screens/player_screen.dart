@@ -3,6 +3,7 @@ import '../core/core.dart';
 import '../features/content_library/content_library.dart';
 import '../features/device_management/device_management.dart';
 import '../features/media_player/media_player.dart';
+import '../features/null_display/null_display.dart';
 
 class PlayerScreen extends StatefulWidget {
   // static const routeName = '/PlayerDemo';
@@ -143,6 +144,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isVideo = activeMedia?.type == MediaType.movie;
+
     return BaseLayout(
       connectionContent: Expanded(
         child: ListView.builder(
@@ -184,11 +187,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ),
 
       mediaPlayerContent: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 10.0, vertical: 10.0),
-        child:
-            activeMedia != null
+        padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 10.0),
+        child: !isVideo
+            ? (activeMedia != null
                 ? MediaPlayerSection(media: activeMedia!)
-                : Center(child: Text('Select media to play')),
+                : const SelectMediaDisplay())
+            : const PauseDisplay(),
       ),
 
       contentLibraryMenu: ContentLibraryMenu(
@@ -199,14 +203,34 @@ class _PlayerScreenState extends State<PlayerScreen> {
         selectedFilter: _currentFilter,
       ),
       mediaContent: Expanded(
-        child: ListView.builder(
+        child: isVideo && activeMedia != null
+          ? Expanded(
+            child: Container(
+              decoration: BoxDecoration(
+                color: Color(0xFF030211)
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ChewieVideoPlayerSection(
+                    media: activeMedia!,
+                    onExit: () {
+                      setState(() {
+                        activeMedia = null;
+                        media = media.map((m) => m.copyWith(isPlaying: false)).toList();
+                      });
+                    },
+                  )
+                ],
+              )
+            )
+          )
+          : ListView.builder(
           itemCount: media.length,
           itemBuilder: (context, index) {
             final item = media[index];
             final isPlaying = item.isPlaying;
-            final (chipTitle, chipBgColor, chipFgColor) = _getChipData(
-              item.type,
-            );
+            final (chipTitle, chipBgColor, chipFgColor) = _getChipData(item.type);
 
             return MediaContentContainer(
               mediaIcons: _getMediaType(item.type),
@@ -218,13 +242,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
               mediaDesc: item.description,
               mediaDuration: _formatDuration(item.duration),
               buttonIcons:
-                  isPlaying ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                  isPlaying ? Icons.stop_rounded : Icons. play_arrow_rounded,
               buttonText: isPlaying ? 'Stop' : 'Play',
-              bgcolor:
-                  isPlaying
-                      ? Color.fromARGB(255, 226, 226, 226)
-                      : Color(0xFF030211),
-              fgcolor: isPlaying ? Color(0xFF030211) : Colors.white,
+              bgcolor: isPlaying
+                  ? Color.fromARGB(255, 226, 226, 226)
+                  : Color(0xFF030211),
+              fgcolor: isPlaying
+                  ? Color(0xFF030211)
+                  : Colors.white,
               onPressed: () => _togglePlay(index),
             );
           },
