@@ -41,4 +41,10 @@ class AppColors {
   static Color shadowLight = Colors.black.withOpacity(0.01);
   static Color shadowMedium = Colors.black.withOpacity(0.05);
   static Color shadowDark = Colors.black.withOpacity(0.1);
+
+  // Chewie Progress Colors
+  static Color playedColor = Color.fromARGB(255, 186, 5, 5);
+  static Color handleColor = Color.fromARGB(255, 186, 5, 5);
+  static Color backgroundColor = Color.fromARGB(90, 202, 202, 202);
+  static Color bufferedColor = Color.fromARGB(255, 230, 230, 230);
 }
