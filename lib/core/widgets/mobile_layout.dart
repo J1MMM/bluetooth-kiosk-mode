@@ -44,12 +44,9 @@ class _MobileLayoutState extends State<MobileLayout> {
                 child: Column(
                   children: [
                     // Media Player Section
-                    Expanded(
-                      flex: 4,
-                      child: Container(
-                        decoration: AppTheme.cardDecoration,
-                        child: widget.mediaPlayerContent,
-                      ),
+                    Container(
+                      decoration: AppTheme.cardDecoration,
+                      child: widget.mediaPlayerContent,
                     ),
                     const SizedBox(height: AppSizes.spaceS),
 
@@ -124,14 +121,8 @@ class _MobileLayoutState extends State<MobileLayout> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              AppStrings.selectMediaToPlay,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSizes.spaceS),
-            Expanded(child: widget.contentLibraryMenu),
-            const SizedBox(height: AppSizes.spaceS),
-            Expanded(child: widget.mediaContent),
+            Container(child: widget.contentLibraryMenu),
+            Container(child: widget.mediaContent),
           ],
         );
       default:
