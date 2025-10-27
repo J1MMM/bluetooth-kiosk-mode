@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:soundbar_kiosk_app/core/core.dart';
 
+enum DeviceConnectionStatus { connected, available, offline }
+enum StorageType { local, drive }
+enum FileType { audio, video, image, document }
+
 /// Large modal popup for admin settings with PIN access
 class AdminSettingsModal extends StatefulWidget {
   const AdminSettingsModal({super.key});
@@ -208,11 +212,11 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
           _buildKioskModeSection(),
           const SizedBox(height: 32),
           // Placeholder for future settings sections
-          _buildPlaceholderSection('Device Management'),
+          _buildDeviceManagementSection(),
           const SizedBox(height: 32),
-          _buildPlaceholderSection('Content Library'),
+          _buildContentLibrarySection(),
           const SizedBox(height: 32),
-          _buildPlaceholderSection('System Information'),
+          _buildSystemInformationSection(),
         ],
       ),
     );
@@ -358,6 +362,911 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
       ),
     );
   }
+  
+  //  Device management section
+  Widget _buildDeviceManagementSection() {
+    return Card(
+      elevation: 4,
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.devices, color: AppColors.primary, size: 28),
+                const SizedBox(width: 12),
+                const Text(
+              "Device Management",
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const Spacer(),
+                ElevatedButton.icon(
+                  onPressed: _addNewDevice,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Add Device'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            const Text(
+              'Manage connected audio devices and their configurations.',
+              style: TextStyle(
+                fontSize: 16,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 24),
+            _buildDeviceList(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDeviceList() {
+    return Column(
+      children: [
+        _buildDeviceItem(
+          deviceName: 'Sony BRAVIA Theater Bar 9 (HT-A9000)',
+          status: DeviceConnectionStatus.connected,
+          isActive: true,
+        ),
+        const SizedBox(height: 16),
+        _buildDeviceItem(
+          deviceName: 'Sony HT-A9M2',
+          status: DeviceConnectionStatus.available,
+          isActive: false,
+        ),
+        const SizedBox(height: 16),
+        _buildDeviceItem(
+          deviceName: 'Sony BT-BAR6',
+          status: DeviceConnectionStatus.available,
+          isActive: false,
+        ),
+        const SizedBox(height: 16),
+        _buildDeviceItem(
+          deviceName: 'Sony HT-A7000',
+          status: DeviceConnectionStatus.available,
+          isActive: false,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDeviceItem({
+    required String deviceName,
+    required DeviceConnectionStatus status,
+    required bool isActive,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.lightGrey),
+        borderRadius: BorderRadius.circular(12),
+        color: AppColors.cardBackground,
+      ),
+      child: Row(
+        children: [
+          // Status indicator
+          Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              color: status == DeviceConnectionStatus.connected
+                  ? AppColors.success
+                  : AppColors.mediumGrey,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 16),
+          // Device info
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  deviceName,
+              style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _getStatusText(status, isActive),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Configure button
+          ElevatedButton(
+            onPressed: () => _configureDevice(deviceName),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 8,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            child: const Text('Configure'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _getStatusText(DeviceConnectionStatus status, bool isActive) {
+    switch (status) {
+      case DeviceConnectionStatus.connected:
+        return isActive ? 'Connected • Active' : 'Connected';
+      case DeviceConnectionStatus.available:
+        return 'Available';
+      case DeviceConnectionStatus.offline:
+        return 'Offline';
+    }
+  }
+
+  void _addNewDevice() {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: const Text('Add New Device'),
+          content: const Text(
+            'This feature will allow you to discover and add new audio devices to your system.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Device discovery started'),
+                    backgroundColor: AppColors.info,
+                  ),
+                );
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Start Discovery'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _configureDevice(String deviceName) {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: Text('Configure $deviceName'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Device Configuration Options:'),
+              const SizedBox(height: 16),
+              _buildConfigOption('Audio Settings', Icons.volume_up),
+              const SizedBox(height: 8),
+              _buildConfigOption('Connection Settings', Icons.bluetooth),
+              const SizedBox(height: 8),
+              _buildConfigOption('Advanced Settings', Icons.settings),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Opening configuration for $deviceName'),
+                    backgroundColor: AppColors.success,
+                  ),
+                );
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Open Settings'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildConfigOption(String title, IconData icon) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: AppColors.primary),
+          const SizedBox(width: 8),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 14),
+          ),
+        ],
+      ),
+    );
+  }
+
+  //  Content library section
+  Widget _buildContentLibrarySection() {
+    return Card(
+      elevation: 4,
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.library_music, color: AppColors.primary, size: 28),
+                const SizedBox(width: 12),
+                const Text(
+                  'Content Library',
+                  style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+              ),
+            ),
+                const Spacer(),
+                ElevatedButton.icon(
+                  onPressed: _syncGoogleDrive,
+                  icon: const Icon(Icons.cloud_sync, size: 18),
+                  label: const Text('Sync Drive'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppColors.textPrimary,
+                    side: BorderSide(color: AppColors.lightGrey),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                ElevatedButton.icon(
+                  onPressed: _uploadLocalFile,
+                  icon: const Icon(Icons.upload, size: 18),
+                  label: const Text('Upload Local'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppColors.textPrimary,
+                    side: BorderSide(color: AppColors.lightGrey),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            const Text(
+              'Manage your media files and sync with Google Drive.',
+              style: TextStyle(
+                fontSize: 16,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 24),
+            _buildFileList(),
+            const SizedBox(height: 24),
+            _buildAddNewContentSection(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFileList() {
+    return Column(
+      children: [
+        _buildFileItem(
+          fileName: 'Action Movie Clips.mp4',
+          fileSize: '245 MB',
+          uploadDate: '2025-09-15',
+          storageType: StorageType.local,
+          fileType: FileType.video,
+        ),
+        const SizedBox(height: 16),
+        _buildFileItem(
+          fileName: 'Classical Music Mix.wav',
+          fileSize: '180 MB',
+          uploadDate: '2025-09-14',
+          storageType: StorageType.drive,
+          fileType: FileType.audio,
+        ),
+        const SizedBox(height: 16),
+        _buildFileItem(
+          fileName: 'Podcast Samples.mp3',
+          fileSize: '95 MB',
+          uploadDate: '2025-09-13',
+          storageType: StorageType.local,
+          fileType: FileType.audio,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFileItem({
+    required String fileName,
+    required String fileSize,
+    required String uploadDate,
+    required StorageType storageType,
+    required FileType fileType,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.lightGrey),
+      ),
+      child: Row(
+        children: [
+          // File type icon
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: storageType == StorageType.drive 
+                  ? Colors.blue.withOpacity(0.1)
+                  : AppColors.lightGrey.withOpacity(0.3),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(
+              storageType == StorageType.drive 
+                  ? Icons.cloud_upload
+                  : Icons.storage,
+              color: storageType == StorageType.drive 
+                  ? Colors.blue
+                  : AppColors.mediumGrey,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 16),
+          // File info
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  fileName,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '$fileSize • Uploaded $uploadDate',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Storage type badge
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: storageType == StorageType.drive 
+                  ? AppColors.textPrimary
+                  : AppColors.lightGrey,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Text(
+              storageType == StorageType.drive ? 'Drive' : 'Local',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: storageType == StorageType.drive 
+                    ? Colors.white
+                    : AppColors.textPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          // Action buttons
+          IconButton(
+            onPressed: () => _downloadFile(fileName),
+            icon: const Icon(Icons.download, size: 20),
+            color: AppColors.textSecondary,
+          ),
+          IconButton(
+            onPressed: () => _deleteFile(fileName),
+            icon: const Icon(Icons.delete, size: 20),
+            color: AppColors.error,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAddNewContentSection() {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.lightGrey),
+      ),
+      child: Column(
+        children: [
+          Icon(
+            Icons.add_circle_outline,
+            size: 48,
+            color: AppColors.primary.withOpacity(0.7),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Add New Content',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Upload from local storage or sync from Google Drive',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _uploadFile,
+                  icon: const Icon(Icons.upload, size: 18),
+                  label: const Text('Upload File'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppColors.textPrimary,
+                    side: BorderSide(color: AppColors.lightGrey),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _importFromDrive,
+                  icon: const Icon(Icons.cloud_upload, size: 18),
+                  label: const Text('From Drive'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.textPrimary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _syncGoogleDrive() {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: const Text('Sync Google Drive'),
+          content: const Text(
+            'This will synchronize your Google Drive files with the content library.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Syncing with Google Drive...'),
+                    backgroundColor: AppColors.info,
+                  ),
+                );
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Sync'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _uploadLocalFile() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Opening file picker...'),
+        backgroundColor: AppColors.info,
+      ),
+    );
+  }
+
+  void _downloadFile(String fileName) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Downloading $fileName...'),
+        backgroundColor: AppColors.success,
+      ),
+    );
+  }
+
+  void _deleteFile(String fileName) {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: const Text('Delete File'),
+          content: Text('Are you sure you want to delete "$fileName"?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('$fileName deleted'),
+                    backgroundColor: AppColors.error,
+                  ),
+                );
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.error,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _uploadFile() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Opening file upload dialog...'),
+        backgroundColor: AppColors.info,
+      ),
+    );
+  }
+
+  void _importFromDrive() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Opening Google Drive file picker...'),
+        backgroundColor: AppColors.info,
+      ),
+    );
+  }
+
+//  System information section
+  Widget _buildSystemInformationSection() {
+    return Card(
+      elevation: 4,
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.info_outline, color: AppColors.primary, size: 28),
+                const SizedBox(width: 12),
+                const Text(
+                  'System Information',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const Spacer(),
+                ElevatedButton.icon(
+                  onPressed: _refreshSystemInfo,
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: const Text('Refresh'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            const Text(
+              'Monitor system performance and device status.',
+              style: TextStyle(
+                fontSize: 16,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 24),
+            _buildSystemOverview(),
+            const SizedBox(height: 24),
+            _buildDeviceSpecs(),
+            const SizedBox(height: 24),
+            _buildNetworkInfo(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSystemOverview() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.lightGrey.withOpacity(0.3),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.lightGrey),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'System Overview',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: _buildInfoItem('App Version', '1.2.3'),
+              ),
+              Expanded(
+                child: _buildInfoItem('Platform', 'Android 14'),
+              ),
+              Expanded(
+                child: _buildInfoItem('Uptime', '2d 14h 32m'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDeviceSpecs() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.lightGrey),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.memory, color: AppColors.primary, size: 20),
+              const SizedBox(width: 8),
+              const Text(
+                'Device Specifications',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _buildSpecItem('Device Model', 'Sony BRAVIA Kiosk Terminal'),
+          _buildSpecItem('Processor', 'Snapdragon 8 Gen 2'),
+          _buildSpecItem('RAM', '8 GB'),
+          _buildSpecItem('Storage', '256 GB (Available: 180 GB)'),
+          _buildSpecItem('Display', '10.1" 1920x1200'),
+          _buildSpecItem('Audio Output', '7.1.2 Channel System'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNetworkInfo() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.lightGrey),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.wifi, color: AppColors.primary, size: 20),
+              const SizedBox(width: 8),
+              const Text(
+                'Network Status',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.success.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: AppColors.success,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Text(
+                      'Connected',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.success,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _buildSpecItem('Wi-Fi Network', 'Sony_Showroom_WiFi'),
+          _buildSpecItem('Signal Strength', 'Excellent (-45 dBm)'),
+          _buildSpecItem('IP Address', '192.168.1.105'),
+          _buildSpecItem('MAC Address', '00:1B:44:11:3A:B7'),
+          _buildSpecItem('Bluetooth', 'Enabled (5.2)'),
+        ],
+      ),
+    );
+  }
+
+
+  Widget _buildInfoItem(String label, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12,
+            color: AppColors.textSecondary,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 14,
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSpecItem(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 2,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 3,
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+
+  void _refreshSystemInfo() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Refreshing system information...'),
+        backgroundColor: AppColors.info,
+      ),
+    );
+    // In a real app, this would trigger a system info refresh
+    setState(() {});
+  }
+
 
   Widget _buildPlaceholderSection(String title) {
     return Card(
