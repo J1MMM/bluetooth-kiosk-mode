@@ -146,6 +146,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Widget build(BuildContext context) {
     final isVideo = activeMedia?.type == MediaType.movie;
 
+    // Detect if this is a "mobile" layout
+    final isMobile = MediaQuery.of(context).size.width < AppSizes.tabletBreakpoint;
+
     return BaseLayout(
       connectionContent: Expanded(
         child: ListView.builder(
@@ -159,18 +162,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
             switch (device.status) {
               case DeviceStatus.connect:
                 buttonText = 'connect';
-                backgroundColor = Color.fromARGB(255, 226, 226, 226);
+                backgroundColor = const Color.fromARGB(255, 226, 226, 226);
                 foregroundColor = Colors.black;
                 break;
               case DeviceStatus.connected:
                 buttonText = 'connected';
-                backgroundColor = Color(0xFF030211);
+                backgroundColor = const Color(0xFF030211);
                 foregroundColor = Colors.white;
                 break;
               case DeviceStatus.offline:
                 buttonText = 'offline';
-                backgroundColor = Color.fromARGB(255, 203, 203, 203);
-                foregroundColor = Color.fromARGB(255, 119, 119, 119);
+                backgroundColor = const Color.fromARGB(255, 203, 203, 203);
+                foregroundColor = const Color.fromARGB(255, 119, 119, 119);
                 break;
             }
 
@@ -186,13 +189,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ),
       ),
 
+      // 🎬 Media Player Section (for music and video on mobile)
       mediaPlayerContent: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 10.0),
-        child: !isVideo
-            ? (activeMedia != null
-                ? MediaPlayerSection(media: activeMedia!)
-                : const SelectMediaDisplay())
-            : const PauseDisplay(),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSizes.paddingM,
+          vertical: AppSizes.paddingM,
+        ),
+        child: activeMedia != null
+            ? (isVideo && !isMobile
+                ? const PauseDisplay()
+                : MediaPlayerSection(media: activeMedia!))
+            : const SelectMediaDisplay(),
       ),
 
       contentLibraryMenu: ContentLibraryMenu(
@@ -202,13 +209,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
         dialogueContent: () => _filterContent(MediaType.dialogue),
         selectedFilter: _currentFilter,
       ),
+
       mediaContent: Expanded(
-        child: isVideo && activeMedia != null
-          ? Expanded(
-            child: Container(
-              decoration: BoxDecoration(
-                color: Color(0xFF030211)
-              ),
+        child: (isVideo && !isMobile && activeMedia != null)
+          ? Container(
+              color: const Color(0xFF030211),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -220,40 +225,37 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         media = media.map((m) => m.copyWith(isPlaying: false)).toList();
                       });
                     },
-                  )
+                  ),
                 ],
-              )
+              ),
             )
-          )
           : ListView.builder(
-          itemCount: media.length,
-          itemBuilder: (context, index) {
-            final item = media[index];
-            final isPlaying = item.isPlaying;
-            final (chipTitle, chipBgColor, chipFgColor) = _getChipData(item.type);
+              itemCount: media.length,
+              itemBuilder: (context, index) {
+                final item = media[index];
+                final isPlaying = item.isPlaying;
+                final (chipTitle, chipBgColor, chipFgColor) = _getChipData(item.type);
 
-            return MediaContentContainer(
-              mediaIcons: _getMediaType(item.type),
-              mediaTitle: item.title,
-              chipTitle: chipTitle,
-              chipIcon: _getMediaType(item.type),
-              chipBgColor: chipBgColor,
-              chipFgColor: chipFgColor,
-              mediaDesc: item.description,
-              mediaDuration: _formatDuration(item.duration),
-              buttonIcons:
-                  isPlaying ? Icons.stop_rounded : Icons. play_arrow_rounded,
-              buttonText: isPlaying ? 'Stop' : 'Play',
-              bgcolor: isPlaying
-                  ? Color.fromARGB(255, 226, 226, 226)
-                  : Color(0xFF030211),
-              fgcolor: isPlaying
-                  ? Color(0xFF030211)
-                  : Colors.white,
-              onPressed: () => _togglePlay(index),
-            );
-          },
-        ),
+                return MediaContentContainer(
+                  mediaIcons: _getMediaType(item.type),
+                  mediaTitle: item.title,
+                  chipTitle: chipTitle,
+                  chipIcon: _getMediaType(item.type),
+                  chipBgColor: chipBgColor,
+                  chipFgColor: chipFgColor,
+                  mediaDesc: item.description,
+                  mediaDuration: _formatDuration(item.duration),
+                  buttonIcons:
+                      isPlaying ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                  buttonText: isPlaying ? 'Stop' : 'Play',
+                  bgcolor: isPlaying
+                      ? const Color.fromARGB(255, 226, 226, 226)
+                      : const Color(0xFF030211),
+                  fgcolor: isPlaying ? const Color(0xFF030211) : Colors.white,
+                  onPressed: () => _togglePlay(index),
+                );
+              },
+            ),
       ),
     );
   }
