@@ -39,6 +39,7 @@ dependencies:
   go_router: ^16.2.5
   kiosk_mode: ^0.7.0
   flutter_svg: ^2.2.1
+  chewie: ^1.13.0
   flutter_bluetooth_serial: ^0.4.0
 
 dev_dependencies:

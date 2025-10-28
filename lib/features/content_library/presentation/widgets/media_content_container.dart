@@ -60,11 +60,11 @@ class MediaContentContainer extends StatelessWidget {
             padding: EdgeInsets.all(12.0),
             child: Icon(mediaIcons),
           ),
-          Spacer(),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Row(
                   children: [
@@ -103,12 +103,10 @@ class MediaContentContainer extends StatelessWidget {
                     ),
                   ],
                 ),
-                Spacer(),
                 Text(
                   mediaDesc,
                   style: TextStyle(fontSize: 10, color: Colors.grey),
                 ),
-                Spacer(),
                 Row(
                   children: [
                     Icon(
