@@ -1,0 +1,330 @@
+// lib/core/services/demo_bluetooth_service.dart
+// Simplified Bluetooth service based on working demo pattern
+
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+class DemoBluetoothDevice {
+  final String name;
+  final String address;
+  final bool isPaired;
+
+  const DemoBluetoothDevice({
+    required this.name,
+    required this.address,
+    required this.isPaired,
+  });
+
+  factory DemoBluetoothDevice.fromMap(Map<String, dynamic> map) {
+    return DemoBluetoothDevice(
+      name: map['name'] as String? ?? 'Unknown',
+      address: map['address'] as String? ?? '',
+      isPaired: true, // Will be determined by which list it comes from
+    );
+  }
+
+  @override
+  String toString() =>
+      'DemoBluetoothDevice(name: $name, address: $address, isPaired: $isPaired)';
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is DemoBluetoothDevice && other.address == address;
+  }
+
+  @override
+  int get hashCode => address.hashCode;
+}
+
+class DemoBluetoothService extends ChangeNotifier {
+  static const _channel = MethodChannel(
+    'com.example.soundbar_kiosk/bluetooth_a2dp',
+  );
+
+  // Singleton
+  static final DemoBluetoothService _instance =
+      DemoBluetoothService._internal();
+  factory DemoBluetoothService() => _instance;
+
+  DemoBluetoothService._internal() {
+    _channel.setMethodCallHandler(_handleNativeCall);
+  }
+
+  // State
+  List<DemoBluetoothDevice> _pairedDevices = [];
+  List<DemoBluetoothDevice> _unpairedDevices = [];
+  String _status = "Idle";
+  bool _isScanning = false;
+  String? _connectedAddress;
+
+  // Getters
+  List<DemoBluetoothDevice> get pairedDevices =>
+      List.unmodifiable(_pairedDevices);
+  List<DemoBluetoothDevice> get unpairedDevices =>
+      List.unmodifiable(_unpairedDevices);
+  List<DemoBluetoothDevice> get allDevices => [
+    ..._pairedDevices,
+    ..._unpairedDevices,
+  ];
+  String get status => _status;
+  bool get isScanning => _isScanning;
+  String? get connectedAddress => _connectedAddress;
+  bool get isConnected => _connectedAddress != null;
+
+  // Handle native method calls
+  Future<dynamic> _handleNativeCall(MethodCall call) async {
+    switch (call.method) {
+      case "devicesUpdated":
+        _handleDevicesUpdated(call.arguments);
+        break;
+      case "bluetoothScanFinished":
+        _handleScanFinished();
+        break;
+      case "a2dpConnected":
+        _handleA2dpConnected(call.arguments);
+        break;
+      case "a2dpDisconnected":
+        _handleA2dpDisconnected();
+        break;
+      case "bluetoothPermissionGranted":
+        _handlePermissionGranted();
+        break;
+      case "bluetoothPermissionDenied":
+        _handlePermissionDenied(call.arguments);
+        break;
+    }
+    return null;
+  }
+
+  void _handleDevicesUpdated(dynamic arguments) {
+    if (arguments is Map) {
+      final data = Map<String, dynamic>.from(arguments);
+
+      final pairedList = data['paired'] as List? ?? [];
+      final unpairedList = data['unpaired'] as List? ?? [];
+
+      _pairedDevices =
+          pairedList
+              .map(
+                (e) =>
+                    DemoBluetoothDevice.fromMap(Map<String, dynamic>.from(e)),
+              )
+              .map(
+                (device) => DemoBluetoothDevice(
+                  name: device.name,
+                  address: device.address,
+                  isPaired: true,
+                ),
+              )
+              .toList();
+
+      _unpairedDevices =
+          unpairedList
+              .map(
+                (e) =>
+                    DemoBluetoothDevice.fromMap(Map<String, dynamic>.from(e)),
+              )
+              .map(
+                (device) => DemoBluetoothDevice(
+                  name: device.name,
+                  address: device.address,
+                  isPaired: false,
+                ),
+              )
+              .toList();
+
+      _status =
+          "Scan updated - Found ${_pairedDevices.length} paired, ${_unpairedDevices.length} available";
+      notifyListeners();
+    }
+  }
+
+  void _handleScanFinished() {
+    _isScanning = false;
+    _status = "Scan finished";
+    notifyListeners();
+  }
+
+  void _handleA2dpConnected(dynamic arguments) {
+    _connectedAddress = arguments as String?;
+    _status = "Connected to $_connectedAddress";
+    notifyListeners();
+  }
+
+  void _handleA2dpDisconnected() {
+    _connectedAddress = null;
+    _status = "Disconnected";
+    notifyListeners();
+  }
+
+  void _handlePermissionGranted() {
+    _status = "Permissions granted";
+    notifyListeners();
+  }
+
+  void _handlePermissionDenied(dynamic arguments) {
+    _status = "Permissions denied: $arguments";
+    notifyListeners();
+  }
+
+  // Permission handling using permission_handler
+  Future<bool> ensurePermissions() async {
+    try {
+      Map<Permission, PermissionStatus> statuses =
+          await [
+            Permission.bluetoothScan,
+            Permission.bluetoothConnect,
+            Permission.locationWhenInUse,
+          ].request();
+
+      bool allGranted = statuses.values.every((s) => s.isGranted);
+
+      if (!allGranted) {
+        _status = "Bluetooth permissions required";
+        notifyListeners();
+      }
+
+      return allGranted;
+    } catch (e) {
+      _status = "Permission error: $e";
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // Scan for devices
+  Future<void> scanDevices() async {
+    final hasPermissions = await ensurePermissions();
+    if (!hasPermissions) return;
+
+    _isScanning = true;
+    _status = "Scanning...";
+    _pairedDevices.clear();
+    _unpairedDevices.clear();
+    notifyListeners();
+
+    try {
+      final result = await _channel.invokeMethod('getBluetoothDevices');
+
+      // Handle immediate result
+      if (result is Map) {
+        final data = Map<String, dynamic>.from(result);
+        _handleDevicesUpdated(data);
+      }
+    } on PlatformException catch (e) {
+      _isScanning = false;
+      _status = "Scan error: ${e.message}";
+      notifyListeners();
+    }
+  }
+
+  // Connect to A2DP device
+  Future<bool> connectA2dp(String address) async {
+    try {
+      _status = "Connecting to $address...";
+      notifyListeners();
+
+      final result = await _channel.invokeMethod('connectA2dp', {
+        'address': address,
+      });
+
+      if (result == true) {
+        _status = "Connection initiated...";
+      } else {
+        _status = "Connection failed";
+      }
+      notifyListeners();
+      return result == true;
+    } on PlatformException catch (e) {
+      _status = "Connect error: ${e.message}";
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // Disconnect A2DP
+  Future<bool> disconnect() async {
+    try {
+      final result = await _channel.invokeMethod('disconnectA2dp');
+
+      if (result == true) {
+        _status = "Disconnected";
+        _connectedAddress = null;
+      } else {
+        _status = "Disconnect failed";
+      }
+      notifyListeners();
+      return result == true;
+    } on PlatformException catch (e) {
+      _status = "Disconnect error: ${e.message}";
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // Pair device
+  Future<bool> pairDevice(String address) async {
+    try {
+      _status = "Pairing with $address...";
+      notifyListeners();
+
+      final result = await _channel.invokeMethod('pairDevice', {
+        'address': address,
+      });
+
+      if (result == true) {
+        _status = "Pairing initiated";
+        // Refresh devices after a short delay
+        Future.delayed(const Duration(seconds: 2), () => scanDevices());
+      } else {
+        _status = "Pairing failed";
+      }
+      notifyListeners();
+      return result == true;
+    } on PlatformException catch (e) {
+      _status = "Pair error: ${e.message}";
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // Unpair device
+  Future<bool> unpairDevice(String address) async {
+    try {
+      _status = "Unpairing $address...";
+      notifyListeners();
+
+      final result = await _channel.invokeMethod('unpairDevice', {
+        'address': address,
+      });
+
+      if (result == true) {
+        _status = "Unpair requested";
+        // Refresh devices after a short delay
+        Future.delayed(const Duration(seconds: 1), () => scanDevices());
+      } else {
+        _status = "Unpair failed";
+      }
+      notifyListeners();
+      return result == true;
+    } on PlatformException catch (e) {
+      _status = "Unpair error: ${e.message}";
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // Clear status
+  void clearStatus() {
+    _status = "Idle";
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    super.dispose();
+  }
+}
