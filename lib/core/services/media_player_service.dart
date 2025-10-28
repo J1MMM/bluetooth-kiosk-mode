@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:video_player/video_player.dart';
 import '../../features/content_library/content_library.dart';
@@ -65,6 +66,11 @@ class MediaPlayerService extends ChangeNotifier {
     state: MediaPlayerState.idle,
   );
 
+  // Volume management
+  double _volume = 0.7; // Default volume (70%)
+  bool _isMuted = false;
+  double _previousVolume = 0.7;
+
   // Stream subscriptions
   StreamSubscription? _audioPositionSubscription;
   StreamSubscription? _audioDurationSubscription;
@@ -84,6 +90,10 @@ class MediaPlayerService extends ChangeNotifier {
   // Get controllers for UI widgets
   AudioPlayer? get audioPlayer => _audioPlayer;
   VideoPlayerController? get videoController => _videoController;
+
+  // Volume getters
+  double get volume => _volume;
+  bool get isMuted => _isMuted;
 
   /// Load and prepare media for playback
   Future<void> loadMedia(MediaModel media) async {
@@ -230,6 +240,41 @@ class MediaPlayerService extends ChangeNotifier {
     }
   }
 
+  /// Set volume (0.0 to 1.0)
+  Future<void> setVolume(double volume) async {
+    try {
+      // Clamp volume between 0.0 and 1.0
+      _volume = volume.clamp(0.0, 1.0);
+
+      // Update the actual players
+      if (_audioPlayer != null) {
+        await _audioPlayer!.setVolume(_volume);
+      }
+      if (_videoController != null) {
+        await _videoController!.setVolume(_volume);
+      }
+
+      // Update mute state
+      _isMuted = _volume == 0.0;
+
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Failed to set volume: $e');
+    }
+  }
+
+  /// Toggle mute/unmute
+  Future<void> toggleMute() async {
+    if (_isMuted) {
+      // Unmute: restore previous volume
+      await setVolume(_previousVolume > 0.0 ? _previousVolume : 0.7);
+    } else {
+      // Mute: save current volume and set to 0
+      _previousVolume = _volume;
+      await setVolume(0.0);
+    }
+  }
+
   /// Clear current media and return to idle
   Future<void> clearMedia() async {
     await _disposeCurrentPlayer();
@@ -269,6 +314,9 @@ class MediaPlayerService extends ChangeNotifier {
 
     // Load the audio URL
     await _audioPlayer!.setUrl(media.url);
+
+    // Set initial volume
+    await _audioPlayer!.setVolume(_volume);
   }
 
   /// Initialize video player
@@ -284,6 +332,9 @@ class MediaPlayerService extends ChangeNotifier {
     _updateState(
       _stateData.copyWith(duration: _videoController!.value.duration),
     );
+
+    // Set initial volume
+    await _videoController!.setVolume(_volume);
   }
 
   /// Handle video player updates

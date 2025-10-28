@@ -5,6 +5,22 @@ allprojects {
     }
 }
 
+// Fix for flutter_bluetooth_serial namespace issue
+subprojects {
+    afterEvaluate {
+        if (project.hasProperty("android")) {
+            val android = project.extensions.getByName("android") as com.android.build.gradle.BaseExtension
+            if (android.namespace == null) {
+                when (project.name) {
+                    "flutter_bluetooth_serial" -> {
+                        android.namespace = "io.github.edufolly.flutterbluetoothserial"
+                    }
+                }
+            }
+        }
+    }
+}
+
 val newBuildDir: Directory = rootProject.layout.buildDirectory.dir("../../build").get()
 rootProject.layout.buildDirectory.value(newBuildDir)
 

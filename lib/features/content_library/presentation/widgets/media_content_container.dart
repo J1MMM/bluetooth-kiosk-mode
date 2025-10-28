@@ -39,7 +39,7 @@ class MediaContentContainer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 75,
+      height: 80,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -56,24 +56,33 @@ class MediaContentContainer extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: 13.0, vertical: 10.0),
       child: Row(
         children: [
+          // Media icon container
           Container(
             decoration: BoxDecoration(
               color: Color.fromARGB(255, 226, 226, 226),
               borderRadius: BorderRadius.circular(5),
             ),
             padding: EdgeInsets.all(12.0),
-            child: Icon(mediaIcons),
+            child: Icon(mediaIcons, size: 20),
           ),
-          Spacer(),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4.0),
+          SizedBox(width: 8),
+          // Expanded content area
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
+                // Title and chip row
                 Row(
                   children: [
-                    Text(mediaTitle, style: TextStyle(fontSize: 13)),
-                    SizedBox(width: 15),
+                    Flexible(
+                      child: Text(
+                        mediaTitle,
+                        style: TextStyle(fontSize: 13),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    SizedBox(width: 8),
                     Container(
                       padding: EdgeInsets.symmetric(
                         horizontal: 4.0,
@@ -82,20 +91,14 @@ class MediaContentContainer extends StatelessWidget {
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(2.0),
                         color: chipBgColor,
-                        // color: Color.fromARGB(219, 244, 203, 147)
                       ),
                       child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            chipIcon,
-                            size: 11,
-                            color: chipFgColor,
-                            // color: Color.fromARGB(219, 175, 104, 6),
-                          ),
+                          Icon(chipIcon, size: 11, color: chipFgColor),
                           SizedBox(width: 3),
                           Text(
                             chipTitle,
-                            // 'Chip',
                             style: TextStyle(
                               fontSize: 9,
                               fontWeight: FontWeight.w600,
@@ -107,12 +110,13 @@ class MediaContentContainer extends StatelessWidget {
                     ),
                   ],
                 ),
-                Spacer(),
+                // Description
                 Text(
                   mediaDesc,
                   style: TextStyle(fontSize: 10, color: Colors.grey),
+                  overflow: TextOverflow.ellipsis,
                 ),
-                Spacer(),
+                // Duration row
                 Row(
                   children: [
                     Icon(
@@ -130,7 +134,8 @@ class MediaContentContainer extends StatelessWidget {
               ],
             ),
           ),
-          Spacer(),
+          SizedBox(width: 8),
+          // Action button
           SizedBox(
             width: 70,
             height: 30,
@@ -157,20 +162,26 @@ class MediaContentContainer extends StatelessWidget {
                         ),
                       )
                       : hasError
-                      ? Row(
+                      ? Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.error_outline, size: 14),
-                          SizedBox(width: 2),
-                          Text('Error', style: TextStyle(fontSize: 9)),
+                          Icon(Icons.error_outline, size: 12),
+                          Text(
+                            'Error',
+                            style: TextStyle(fontSize: 8),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ],
                       )
-                      : Row(
+                      : Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(buttonIcons, size: 14),
-                          SizedBox(width: 2),
-                          Text(buttonText, style: TextStyle(fontSize: 10)),
+                          Icon(buttonIcons, size: 12),
+                          Text(
+                            buttonText,
+                            style: TextStyle(fontSize: 8),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ],
                       ),
             ),

@@ -4,6 +4,7 @@ import '../../../content_library/content_library.dart';
 import '../../../../core/services/media_player_service.dart';
 import 'controller_buttons.dart';
 import 'controller_seekbar.dart';
+import 'inline_volume_control.dart';
 
 class MediaPlayerSection extends StatefulWidget {
   final MediaModel media;
@@ -63,6 +64,19 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
             _buildMediaInfo(stateData),
             if (!stateData.hasError && stateData.hasMedia) ...[
               _buildSeekBar(stateData),
+              const SizedBox(height: 8),
+              // Add inline volume control for audio media
+              if (!stateData.isVideo)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: InlineVolumeControl(
+                    mediaPlayerService: _mediaPlayerService,
+                    width: double.infinity,
+                    showLabel: true,
+                    activeColor: Theme.of(context).primaryColor,
+                  ),
+                ),
+              const SizedBox(height: 8),
               _buildPlayControls(stateData),
             ],
           ],
@@ -141,9 +155,26 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
     if (stateData.isVideo && stateData.hasMedia) {
       final videoController = _mediaPlayerService.videoController;
       return videoController != null && videoController.value.isInitialized
-          ? AspectRatio(
-            aspectRatio: videoController.value.aspectRatio,
-            child: VideoPlayer(videoController),
+          ? ClipRRect(
+            borderRadius: BorderRadius.circular(12.0),
+            child: Stack(
+              children: [
+                AspectRatio(
+                  aspectRatio: videoController.value.aspectRatio,
+                  child: VideoPlayer(videoController),
+                ),
+                // Elegant volume control overlay
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: InlineVolumeControl(
+                    mediaPlayerService: _mediaPlayerService,
+                    width: 100,
+                    activeColor: Colors.white,
+                  ),
+                ),
+              ],
+            ),
           )
           : Container(
             decoration: BoxDecoration(
