@@ -360,12 +360,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-
-
-
-
-
-
   /// Handle device actions using demo Bluetooth service
   void _handleDemoDeviceAction(DemoBluetoothDevice device) async {
     try {
@@ -473,7 +467,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
               itemCount: allDevices.length,
               itemBuilder: (context, index) {
                 final device = allDevices[index];
-                final isConnected = device.address == _bluetoothService.connectedAddress;
+                final isConnected =
+                    device.address == _bluetoothService.connectedAddress;
                 String buttonText;
                 Color backgroundColor;
                 Color foregroundColor;
