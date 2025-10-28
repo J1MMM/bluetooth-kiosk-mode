@@ -14,6 +14,8 @@ class MediaContentContainer extends StatelessWidget {
   final IconData chipIcon;
   final Color chipBgColor;
   final Color chipFgColor;
+  final bool isLoading;
+  final bool hasError;
 
   const MediaContentContainer({
     required this.mediaTitle,
@@ -29,13 +31,15 @@ class MediaContentContainer extends StatelessWidget {
     required this.chipIcon,
     required this.chipBgColor,
     required this.chipFgColor,
+    this.isLoading = false,
+    this.hasError = false,
     super.key,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 75,
+      height: 80,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -52,24 +56,33 @@ class MediaContentContainer extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: 13.0, vertical: 10.0),
       child: Row(
         children: [
+          // Media icon container
           Container(
             decoration: BoxDecoration(
               color: Color.fromARGB(255, 226, 226, 226),
               borderRadius: BorderRadius.circular(5),
             ),
             padding: EdgeInsets.all(12.0),
-            child: Icon(mediaIcons),
+            child: Icon(mediaIcons, size: 20),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4.0),
+          SizedBox(width: 8),
+          // Expanded content area
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
+                // Title and chip row
                 Row(
                   children: [
-                    Text(mediaTitle, style: TextStyle(fontSize: 13)),
-                    SizedBox(width: 15),
+                    Flexible(
+                      child: Text(
+                        mediaTitle,
+                        style: TextStyle(fontSize: 13),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    SizedBox(width: 8),
                     Container(
                       padding: EdgeInsets.symmetric(
                         horizontal: 4.0,
@@ -78,20 +91,14 @@ class MediaContentContainer extends StatelessWidget {
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(2.0),
                         color: chipBgColor,
-                        // color: Color.fromARGB(219, 244, 203, 147)
                       ),
                       child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            chipIcon,
-                            size: 11,
-                            color: chipFgColor,
-                            // color: Color.fromARGB(219, 175, 104, 6),
-                          ),
+                          Icon(chipIcon, size: 11, color: chipFgColor),
                           SizedBox(width: 3),
                           Text(
                             chipTitle,
-                            // 'Chip',
                             style: TextStyle(
                               fontSize: 9,
                               fontWeight: FontWeight.w600,
@@ -103,10 +110,13 @@ class MediaContentContainer extends StatelessWidget {
                     ),
                   ],
                 ),
+                // Description
                 Text(
                   mediaDesc,
                   style: TextStyle(fontSize: 10, color: Colors.grey),
+                  overflow: TextOverflow.ellipsis,
                 ),
+                // Duration row
                 Row(
                   children: [
                     Icon(
@@ -124,26 +134,56 @@ class MediaContentContainer extends StatelessWidget {
               ],
             ),
           ),
-          Spacer(),
+          SizedBox(width: 8),
+          // Action button
           SizedBox(
-            width: 60,
+            width: 70,
             height: 30,
             child: ElevatedButton(
-              onPressed: onPressed,
+              onPressed: hasError ? null : onPressed,
               style: ElevatedButton.styleFrom(
-                backgroundColor: bgcolor,
-                foregroundColor: fgcolor,
-                padding: EdgeInsets.symmetric(horizontal: 10),
+                backgroundColor: hasError ? Colors.red.shade100 : bgcolor,
+                foregroundColor: hasError ? Colors.red.shade700 : fgcolor,
+                padding: EdgeInsets.symmetric(horizontal: 8),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(5),
                 ),
               ),
-              child: Row(
-                children: [
-                  Icon(buttonIcons),
-                  Text(buttonText, style: TextStyle(fontSize: 10)),
-                ],
-              ),
+              child:
+                  isLoading
+                      ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            Colors.white,
+                          ),
+                        ),
+                      )
+                      : hasError
+                      ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.error_outline, size: 12),
+                          Text(
+                            'Error',
+                            style: TextStyle(fontSize: 8),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      )
+                      : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(buttonIcons, size: 12),
+                          Text(
+                            buttonText,
+                            style: TextStyle(fontSize: 8),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
             ),
           ),
         ],

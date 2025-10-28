@@ -6,11 +6,7 @@ class PlayControls extends StatelessWidget {
   final AudioPlayer? audioPlayer;
   final VideoPlayerController? videoController;
 
-  const PlayControls({
-    super.key,
-    this.audioPlayer,
-    this.videoController,
-  });
+  const PlayControls({super.key, this.audioPlayer, this.videoController});
 
   bool get isAudio => audioPlayer != null;
 
@@ -46,7 +42,12 @@ class PlayControls extends StatelessWidget {
         IconButton(
           iconSize: 40,
           icon: const Icon(Icons.skip_previous),
-          onPressed: isAudio ? audioPlayer!.hasPrevious ? audioPlayer!.seekToPrevious : null : null,
+          onPressed:
+              isAudio
+                  ? audioPlayer!.hasPrevious
+                      ? audioPlayer!.seekToPrevious
+                      : null
+                  : null,
         ),
 
         // ⏪ Rewind 10s
@@ -54,9 +55,10 @@ class PlayControls extends StatelessWidget {
           iconSize: 36,
           icon: const Icon(Icons.replay_10),
           onPressed: () async {
-            final position = isAudio
-                ? audioPlayer!.position
-                : videoController!.value.position;
+            final position =
+                isAudio
+                    ? audioPlayer!.position
+                    : videoController!.value.position;
 
             final target = position - const Duration(seconds: 10);
             final safeTarget = target > Duration.zero ? target : Duration.zero;
@@ -81,13 +83,15 @@ class PlayControls extends StatelessWidget {
           iconSize: 36,
           icon: const Icon(Icons.forward_10),
           onPressed: () async {
-            final duration = isAudio
-                ? audioPlayer!.duration ?? Duration.zero
-                : videoController!.value.duration;
+            final duration =
+                isAudio
+                    ? audioPlayer!.duration ?? Duration.zero
+                    : videoController!.value.duration;
 
-            final position = isAudio
-                ? audioPlayer!.position
-                : videoController!.value.position;
+            final position =
+                isAudio
+                    ? audioPlayer!.position
+                    : videoController!.value.position;
 
             final target = position + const Duration(seconds: 10);
             final safeTarget = target < duration ? target : duration;
@@ -104,7 +108,12 @@ class PlayControls extends StatelessWidget {
         IconButton(
           iconSize: 40,
           icon: const Icon(Icons.skip_next),
-          onPressed: isAudio ? audioPlayer!.hasNext ? audioPlayer!.seekToNext : null : null,
+          onPressed:
+              isAudio
+                  ? audioPlayer!.hasNext
+                      ? audioPlayer!.seekToNext
+                      : null
+                  : null,
         ),
       ],
     );
