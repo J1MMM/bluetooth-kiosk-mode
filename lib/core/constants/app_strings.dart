@@ -17,6 +17,8 @@ class AppStrings {
 
   // Media player
   static const String selectMediaToPlay = 'Select media to play';
+  static const String videoDisplayActive = 'Video display active';
+  static const String musicPlayerPaused = 'Music player paused';
   static const String albumPhoto = 'Album Photo';
   static const String play = 'Play';
   static const String stop = 'Stop';

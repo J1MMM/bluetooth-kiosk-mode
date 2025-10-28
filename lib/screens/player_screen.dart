@@ -4,6 +4,7 @@ import '../core/services/media_player_service.dart';
 import '../features/content_library/content_library.dart';
 import '../features/device_management/device_management.dart';
 import '../features/media_player/media_player.dart';
+import '../features/null_display/null_display.dart';
 
 class PlayerScreen extends StatefulWidget {
   // static const routeName = '/PlayerDemo';
@@ -315,6 +316,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isVideo = activeMedia?.type == MediaType.movie;
+
+    // Detect if this is a "mobile" layout
+    final isMobile =
+        MediaQuery.of(context).size.width < AppSizes.tabletBreakpoint;
+
     return BaseLayout(
       connectionContent: Expanded(
         child: ListView.builder(
@@ -328,18 +335,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
             switch (device.status) {
               case DeviceStatus.connect:
                 buttonText = 'connect';
-                backgroundColor = Color.fromARGB(255, 226, 226, 226);
+                backgroundColor = const Color.fromARGB(255, 226, 226, 226);
                 foregroundColor = Colors.black;
                 break;
               case DeviceStatus.connected:
                 buttonText = 'connected';
-                backgroundColor = Color(0xFF030211);
+                backgroundColor = const Color(0xFF030211);
                 foregroundColor = Colors.white;
                 break;
               case DeviceStatus.offline:
                 buttonText = 'offline';
-                backgroundColor = Color.fromARGB(255, 203, 203, 203);
-                foregroundColor = Color.fromARGB(255, 119, 119, 119);
+                backgroundColor = const Color.fromARGB(255, 203, 203, 203);
+                foregroundColor = const Color.fromARGB(255, 119, 119, 119);
                 break;
             }
 
@@ -355,12 +362,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ),
       ),
 
+      // 🎬 Media Player Section (for music and video on mobile)
       mediaPlayerContent: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 10.0, vertical: 10.0),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSizes.paddingM,
+          vertical: AppSizes.paddingM,
+        ),
         child:
             activeMedia != null
-                ? MediaPlayerSection(media: activeMedia!)
-                : Center(child: Text('Select media to play')),
+                ? (isVideo && !isMobile
+                    ? const PauseDisplay()
+                    : MediaPlayerSection(media: activeMedia!))
+                : const SelectMediaDisplay(),
       ),
 
       contentLibraryMenu: ContentLibraryMenu(

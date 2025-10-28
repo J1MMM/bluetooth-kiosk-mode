@@ -200,6 +200,7 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
   /// Build media info section
   Widget _buildMediaInfo(MediaPlayerStateData stateData) {
     return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Text(
           widget.media.title,
