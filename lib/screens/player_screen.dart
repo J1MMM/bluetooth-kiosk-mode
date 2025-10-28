@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/core.dart';
+import '../core/services/media_player_service.dart';
 import '../features/content_library/content_library.dart';
 import '../features/device_management/device_management.dart';
 import '../features/media_player/media_player.dart';
@@ -24,15 +25,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // Current filter state
   MediaType? _currentFilter; // null means "All Content"
 
-  // Data sources
+  // Services
   final _deviceDataSource = SampleDeviceDataSource();
   final _cloudMediaDataSource = CloudMediaDataSource();
   final _sampleMediaDataSource = SampleMediaDataSource(); // Fallback
+  late MediaPlayerService _mediaPlayerService;
 
   @override
   void initState() {
     super.initState();
     devices = _deviceDataSource.getAllDevices();
+    _mediaPlayerService = MediaPlayerService();
     _loadMediaData();
   }
 
@@ -91,29 +94,47 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
   }
 
-  void _togglePlay(int index) {
-    setState(() {
-      final selected = media[index];
-      final newStatus = !selected.isPlaying;
+  void _togglePlay(int index) async {
+    final selected = media[index];
+    final wasPlaying = selected.isPlaying;
 
-      // Reset all media items in allMedia list
+    // Always stop current media first to ensure proper state termination
+    if (_mediaPlayerService.currentMedia != null) {
+      await _mediaPlayerService.stop();
+    }
+
+    setState(() {
+      // Reset all media items to not playing
       allMedia = allMedia.map((m) => m.copyWith(isPlaying: false)).toList();
 
-      // Find and update the selected media in allMedia
-      final selectedIndex = allMedia.indexWhere((m) => m.id == selected.id);
-      if (selectedIndex != -1) {
-        allMedia[selectedIndex] = allMedia[selectedIndex].copyWith(
-          isPlaying: newStatus,
-        );
-      }
-
-      // Update the filtered media list
+      // Update the filtered media list to reflect changes
       _applyCurrentFilter();
 
-      // Set or unset the active media
-      activeMedia =
-          newStatus && selectedIndex != -1 ? allMedia[selectedIndex] : null;
+      if (!wasPlaying) {
+        // Find and update the selected media to playing
+        final selectedIndex = allMedia.indexWhere((m) => m.id == selected.id);
+        if (selectedIndex != -1) {
+          allMedia[selectedIndex] = allMedia[selectedIndex].copyWith(
+            isPlaying: true,
+          );
+
+          // Update the filtered media list
+          _applyCurrentFilter();
+
+          // Set active media
+          activeMedia = allMedia[selectedIndex];
+        }
+      } else {
+        // Media was playing, now stopped
+        activeMedia = null;
+      }
     });
+
+    // Load new media in the service if we're starting playback
+    if (!wasPlaying && activeMedia != null) {
+      // The MediaPlayerSection will handle loading and playing the media
+      // through the service when it receives the new activeMedia
+    }
   }
 
   void _filterContent(MediaType? filterType) {
@@ -207,6 +228,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
           final isPlaying = item.isPlaying;
           final (chipTitle, chipBgColor, chipFgColor) = _getChipData(item.type);
 
+          // Check if this item is currently being processed by the media service
+          final isCurrentMedia =
+              _mediaPlayerService.currentMedia?.id == item.id;
+          final serviceState = _mediaPlayerService.stateData;
+          final itemIsLoading = isCurrentMedia && serviceState.isLoading;
+          final itemHasError = isCurrentMedia && serviceState.hasError;
+
           return MediaContentContainer(
             mediaIcons: _getMediaType(item.type),
             mediaTitle: item.title,
@@ -224,6 +252,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     ? Color.fromARGB(255, 226, 226, 226)
                     : Color(0xFF030211),
             fgcolor: isPlaying ? Color(0xFF030211) : Colors.white,
+            isLoading: itemIsLoading,
+            hasError: itemHasError,
             onPressed: () => _togglePlay(index),
           );
         },
@@ -340,7 +370,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
         dialogueContent: () => _filterContent(MediaType.dialogue),
         selectedFilter: _currentFilter,
       ),
-      mediaContent: Expanded(child: _buildMediaContent()),
+      mediaContent: Expanded(
+        child: ListenableBuilder(
+          listenable: _mediaPlayerService,
+          builder: (context, child) => _buildMediaContent(),
+        ),
+      ),
     );
   }
 }

@@ -14,6 +14,8 @@ class MediaContentContainer extends StatelessWidget {
   final IconData chipIcon;
   final Color chipBgColor;
   final Color chipFgColor;
+  final bool isLoading;
+  final bool hasError;
 
   const MediaContentContainer({
     required this.mediaTitle,
@@ -29,6 +31,8 @@ class MediaContentContainer extends StatelessWidget {
     required this.chipIcon,
     required this.chipBgColor,
     required this.chipFgColor,
+    this.isLoading = false,
+    this.hasError = false,
     super.key,
   });
 
@@ -128,24 +132,47 @@ class MediaContentContainer extends StatelessWidget {
           ),
           Spacer(),
           SizedBox(
-            width: 60,
+            width: 70,
             height: 30,
             child: ElevatedButton(
-              onPressed: onPressed,
+              onPressed: hasError ? null : onPressed,
               style: ElevatedButton.styleFrom(
-                backgroundColor: bgcolor,
-                foregroundColor: fgcolor,
-                padding: EdgeInsets.symmetric(horizontal: 10),
+                backgroundColor: hasError ? Colors.red.shade100 : bgcolor,
+                foregroundColor: hasError ? Colors.red.shade700 : fgcolor,
+                padding: EdgeInsets.symmetric(horizontal: 8),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(5),
                 ),
               ),
-              child: Row(
-                children: [
-                  Icon(buttonIcons),
-                  Text(buttonText, style: TextStyle(fontSize: 10)),
-                ],
-              ),
+              child:
+                  isLoading
+                      ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            Colors.white,
+                          ),
+                        ),
+                      )
+                      : hasError
+                      ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.error_outline, size: 14),
+                          SizedBox(width: 2),
+                          Text('Error', style: TextStyle(fontSize: 9)),
+                        ],
+                      )
+                      : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(buttonIcons, size: 14),
+                          SizedBox(width: 2),
+                          Text(buttonText, style: TextStyle(fontSize: 10)),
+                        ],
+                      ),
             ),
           ),
         ],

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
-import 'package:just_audio/just_audio.dart';
 import '../../../content_library/content_library.dart';
+import '../../../../core/services/media_player_service.dart';
 import 'controller_buttons.dart';
 import 'controller_seekbar.dart';
 
@@ -15,131 +15,207 @@ class MediaPlayerSection extends StatefulWidget {
 }
 
 class _MediaPlayerSectionState extends State<MediaPlayerSection> {
-  VideoPlayerController? _videoController;
-  AudioPlayer? _audioPlayer;
-
-  Duration _position = Duration.zero;
-  Duration _duration = Duration.zero;
+  late MediaPlayerService _mediaPlayerService;
 
   @override
   void initState() {
     super.initState();
-    _initPlayer();
+    _mediaPlayerService = MediaPlayerService();
+    _loadMedia();
   }
 
   @override
   void didUpdateWidget(MediaPlayerSection oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.media.url != widget.media.url) {
-      _disposePlayer();
-      _initPlayer();
+    if (oldWidget.media.url != widget.media.url ||
+        oldWidget.media.id != widget.media.id) {
+      _loadMedia();
     }
   }
 
-  void _initPlayer() {
-    if (widget.media.type == MediaType.movie) {
-      _videoController = VideoPlayerController.network(widget.media.url)
-        ..initialize().then((_) {
-          setState(() {
-            _duration = _videoController!.value.duration;
-          });
-          _videoController?.play();
-
-          // ✅ Add this listener for updating _position
-          _videoController!.addListener(() {
-            if (mounted && _videoController!.value.isInitialized) {
-              setState(() {
-                _position = _videoController!.value.position;
-              });
-            }
-          });
-        });
-    } else {
-      _audioPlayer = AudioPlayer();
-      _audioPlayer!.setUrl(widget.media.url).then((_) {
-        _audioPlayer!.play();
-      });
-
-      _audioPlayer!.positionStream.listen((pos) {
-        if (mounted) {
-          setState(() => _position = pos);
-        }
-      });
-
-      _audioPlayer!.durationStream.listen((dur) {
-        if (mounted) {
-          setState(() => _duration = dur ?? Duration.zero);
-        }
-      });
+  /// Load media using the centralized service
+  Future<void> _loadMedia() async {
+    await _mediaPlayerService.loadMedia(widget.media);
+    // Auto-play after loading (optional)
+    if (_mediaPlayerService.state == MediaPlayerState.loaded) {
+      await _mediaPlayerService.play();
     }
-  }
-
-  void _disposePlayer() {
-    _videoController?.pause();
-    _videoController?.dispose();
-    _videoController = null;
-
-    _audioPlayer?.stop();
-    _audioPlayer?.dispose();
-    _audioPlayer = null;
   }
 
   @override
   void dispose() {
-    _disposePlayer();
+    // Don't dispose the service as it's a singleton
+    // The service manages its own lifecycle
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _mediaPlayerService,
+      builder: (context, child) {
+        final stateData = _mediaPlayerService.stateData;
+
+        return Column(
+          children: [
+            Expanded(child: _buildMediaDisplay(stateData)),
+            const SizedBox(height: 10),
+            _buildMediaInfo(stateData),
+            if (!stateData.hasError && stateData.hasMedia) ...[
+              _buildSeekBar(stateData),
+              _buildPlayControls(stateData),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  /// Build the media display area (video player or audio icon)
+  Widget _buildMediaDisplay(MediaPlayerStateData stateData) {
+    if (stateData.hasError) {
+      return Container(
+        decoration: BoxDecoration(
+          color: Colors.red.shade50,
+          borderRadius: BorderRadius.circular(12.0),
+          border: Border.all(color: Colors.red.shade200),
+        ),
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.error_outline, size: 64, color: Colors.red.shade400),
+              const SizedBox(height: 16),
+              Text(
+                'Playback Error',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.red.shade700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  stateData.errorMessage ?? 'Unknown error occurred',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.red.shade600),
+                ),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: _loadMedia,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Retry'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red.shade100,
+                  foregroundColor: Colors.red.shade700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (stateData.isLoading) {
+      return Container(
+        decoration: BoxDecoration(
+          color: Colors.grey.shade50,
+          borderRadius: BorderRadius.circular(12.0),
+        ),
+        child: const Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(height: 16),
+              Text('Loading media...', style: TextStyle(fontSize: 16)),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (stateData.isVideo && stateData.hasMedia) {
+      final videoController = _mediaPlayerService.videoController;
+      return videoController != null && videoController.value.isInitialized
+          ? AspectRatio(
+            aspectRatio: videoController.value.aspectRatio,
+            child: VideoPlayer(videoController),
+          )
+          : Container(
+            decoration: BoxDecoration(
+              color: Colors.black12,
+              borderRadius: BorderRadius.circular(12.0),
+            ),
+            child: const Center(child: CircularProgressIndicator()),
+          );
+    }
+
+    // Audio media display
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.black12,
+        borderRadius: BorderRadius.circular(12.0),
+      ),
+      child: const Center(
+        child: Icon(Icons.music_note_rounded, size: 100, color: Colors.grey),
+      ),
+    );
+  }
+
+  /// Build media info section
+  Widget _buildMediaInfo(MediaPlayerStateData stateData) {
     return Column(
       children: [
-        Expanded(
-          child:
-              widget.media.type == MediaType.movie
-                  ? (_videoController != null &&
-                          _videoController!.value.isInitialized
-                      ? AspectRatio(
-                        aspectRatio: _videoController!.value.aspectRatio,
-                        child: VideoPlayer(_videoController!),
-                      )
-                      : const Center(child: CircularProgressIndicator()))
-                  : Container(
-                    decoration: BoxDecoration(
-                      color: Colors.black12,
-                      borderRadius: BorderRadius.circular(12.0),
-                    ),
-                    child: const Center(
-                      child:
-                      // Text(
-                      //   'Album Photo',
-                      //   style: TextStyle(fontSize: 18),
-                      // ),
-                      Icon(Icons.music_note_rounded, size: 100),
-                    ),
-                  ),
-        ),
-        const SizedBox(height: 10),
         Text(
           widget.media.title,
           style: Theme.of(context).textTheme.titleMedium,
+          textAlign: TextAlign.center,
         ),
-        SeekBar(
-          currentPosition: _position,
-          totalDuration: _duration,
-          onChanged: (newPos) {
-            if (_audioPlayer != null) {
-              _audioPlayer!.seek(newPos);
-            } else {
-              _videoController?.seekTo(newPos);
-            }
-          },
-        ),
-        if (_audioPlayer != null)
-          PlayControls(audioPlayer: _audioPlayer!)
-        else if (_videoController != null)
-          PlayControls(videoController: _videoController!),
+        if (stateData.isLoading)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text(
+              'Preparing stream...',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+          ),
+        if (stateData.hasError)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Failed to load stream',
+              style: TextStyle(fontSize: 12, color: Colors.red.shade600),
+            ),
+          ),
       ],
     );
+  }
+
+  /// Build seek bar
+  Widget _buildSeekBar(MediaPlayerStateData stateData) {
+    return SeekBar(
+      currentPosition: stateData.position,
+      totalDuration: stateData.duration,
+      onChanged: (newPos) => _mediaPlayerService.seekTo(newPos),
+    );
+  }
+
+  /// Build play controls
+  Widget _buildPlayControls(MediaPlayerStateData stateData) {
+    if (stateData.isVideo) {
+      final videoController = _mediaPlayerService.videoController;
+      return videoController != null
+          ? PlayControls(videoController: videoController)
+          : const SizedBox.shrink();
+    } else {
+      final audioPlayer = _mediaPlayerService.audioPlayer;
+      return audioPlayer != null
+          ? PlayControls(audioPlayer: audioPlayer)
+          : const SizedBox.shrink();
+    }
   }
 }
