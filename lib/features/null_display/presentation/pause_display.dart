@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:soundbar_kiosk_app/core/constants/app_strings.dart';
 
 class PauseDisplay extends StatelessWidget {
   const PauseDisplay({super.key});
@@ -17,11 +18,11 @@ class PauseDisplay extends StatelessWidget {
               color: Colors.grey[500],
             ),
             Text(
-              'Video display active',
+              AppStrings.videoDisplayActive,
               style: TextStyle(fontSize: 20, color: Colors.grey[500]),
             ),
             Text(
-              'Music player paused',
+              AppStrings.musicPlayerPaused,
               style: TextStyle(fontSize: 15, color: Colors.grey[500]),
             ),
           ],

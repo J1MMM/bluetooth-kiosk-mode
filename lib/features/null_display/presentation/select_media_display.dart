@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:soundbar_kiosk_app/core/constants/app_strings.dart';
 
 class SelectMediaDisplay extends StatelessWidget {
   const SelectMediaDisplay({super.key});
@@ -36,7 +37,7 @@ class SelectMediaDisplay extends StatelessWidget {
             ),
             SizedBox(height: 10),
             Text(
-              'Select Media to Play',
+              AppStrings.selectMediaToPlay,
               style: TextStyle(fontSize: 15, color: Colors.grey[500]),
             ),
           ],
