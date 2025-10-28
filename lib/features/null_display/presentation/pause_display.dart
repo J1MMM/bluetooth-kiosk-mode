@@ -7,16 +7,12 @@ class PauseDisplay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsetsGeometry.symmetric(vertical: 70.0),
+      padding: EdgeInsets.symmetric(vertical: 70.0),
       child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.local_movies_rounded,
-              size: 80,
-              color: Colors.grey[500],
-            ),
+            Icon(Icons.local_movies_rounded, size: 80, color: Colors.grey[500]),
             Text(
               AppStrings.videoDisplayActive,
               style: TextStyle(fontSize: 20, color: Colors.grey[500]),

@@ -7,7 +7,7 @@ class SelectMediaDisplay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsetsGeometry.symmetric(vertical: 80.0),
+      padding: EdgeInsets.symmetric(vertical: 80.0),
       child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -28,11 +28,7 @@ class SelectMediaDisplay extends StatelessWidget {
                   color: Colors.grey[500],
                 ),
                 SizedBox(width: 10),
-                Icon(
-                  Icons.voice_chat,
-                  size: 80,
-                  color: Colors.grey[500],
-                ),
+                Icon(Icons.voice_chat, size: 80, color: Colors.grey[500]),
               ],
             ),
             SizedBox(height: 10),

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/core.dart';
-import '../core/services/media_player_service.dart';
+import '../core/services/demo_bluetooth_service.dart';
 import '../features/content_library/content_library.dart';
 import '../features/device_management/device_management.dart';
 import '../features/media_player/media_player.dart';
@@ -26,18 +26,42 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // Current filter state
   MediaType? _currentFilter; // null means "All Content"
 
+  // Note: Removed tab navigation - now using BaseLayout directly
+
   // Services
   final _deviceDataSource = SampleDeviceDataSource();
   final _cloudMediaDataSource = CloudMediaDataSource();
   final _sampleMediaDataSource = SampleMediaDataSource(); // Fallback
   late MediaPlayerService _mediaPlayerService;
+  late DemoBluetoothService _bluetoothService;
 
   @override
   void initState() {
     super.initState();
     devices = _deviceDataSource.getAllDevices();
     _mediaPlayerService = MediaPlayerService();
+    _bluetoothService = DemoBluetoothService();
+
+    // Listen to Bluetooth service for status changes
+    _bluetoothService.addListener(_onBluetoothStateChanged);
+
     _loadMediaData();
+
+    // Auto-scan for devices on app start with delay
+    _initBluetoothOnStart();
+  }
+
+  /// Initialize Bluetooth on app start
+  Future<void> _initBluetoothOnStart() async {
+    // Small delay to let the app fully initialize
+    await Future.delayed(const Duration(milliseconds: 1000));
+
+    try {
+      // Auto-scan for devices if permissions are granted
+      await _bluetoothService.scanDevices();
+    } catch (e) {
+      debugPrint('Startup Bluetooth scan failed: $e');
+    }
   }
 
   /// Load media data from cloud API with fallback to sample data
@@ -76,26 +100,34 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  void _toggleStatus(int index) {
+  /// Handle Bluetooth state changes
+  void _onBluetoothStateChanged() {
+    // If device disconnects while playing, stop media
+    if (!_bluetoothService.isConnected && activeMedia != null) {
+      _stopCurrentMedia();
+    }
+  }
+
+  /// Stop current media and reset state
+  Future<void> _stopCurrentMedia() async {
+    if (_mediaPlayerService.currentMedia != null) {
+      await _mediaPlayerService.stop();
+    }
+
     setState(() {
-      final currentDevice = devices[index];
-      DeviceStatus newStatus;
-      switch (currentDevice.status) {
-        case DeviceStatus.connect:
-          newStatus = DeviceStatus.connected;
-          break;
-        case DeviceStatus.connected:
-          newStatus = DeviceStatus.connect;
-          break;
-        case DeviceStatus.offline:
-          newStatus = DeviceStatus.connect;
-          break;
-      }
-      devices[index] = currentDevice.copyWith(status: newStatus);
+      allMedia = allMedia.map((m) => m.copyWith(isPlaying: false)).toList();
+      _applyCurrentFilter();
+      activeMedia = null;
     });
   }
 
   void _togglePlay(int index) async {
+    // Check if device is connected before allowing media playbook
+    if (!_bluetoothService.isConnected) {
+      _showDeviceRequiredDialog();
+      return;
+    }
+
     final selected = media[index];
     final wasPlaying = selected.isPlaying;
 
@@ -131,11 +163,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }
     });
 
-    // Load new media in the service if we're starting playback
+    // Load new media in the service if we're starting playbook
     if (!wasPlaying && activeMedia != null) {
       // The MediaPlayerSection will handle loading and playing the media
       // through the service when it receives the new activeMedia
     }
+  }
+
+  /// Show dialog when device connection is required
+  void _showDeviceRequiredDialog() {
+    showDialog(
+      context: context,
+      builder:
+          (context) => AlertDialog(
+            title: const Text('Device Required'),
+            content: const Text(
+              'Please connect to a Bluetooth device before playing media.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+    );
   }
 
   void _filterContent(MediaType? filterType) {
@@ -308,8 +360,36 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+
+
+
+
+
+
+  /// Handle device actions using demo Bluetooth service
+  void _handleDemoDeviceAction(DemoBluetoothDevice device) async {
+    try {
+      final connectedAddress = _bluetoothService.connectedAddress;
+
+      if (connectedAddress == device.address) {
+        // Device is connected, so disconnect
+        await _bluetoothService.disconnect();
+      } else if (device.isPaired) {
+        // Device is paired but not connected, so connect
+        await _bluetoothService.connectA2dp(device.address);
+      } else {
+        // Device is not paired, so pair it first
+        await _bluetoothService.pairDevice(device.address);
+      }
+    } catch (e) {
+      // Handle errors gracefully
+      debugPrint('Device action error: $e');
+    }
+  }
+
   @override
   void dispose() {
+    _bluetoothService.removeListener(_onBluetoothStateChanged);
     _cloudMediaDataSource.dispose();
     super.dispose();
   }
@@ -323,43 +403,111 @@ class _PlayerScreenState extends State<PlayerScreen> {
         MediaQuery.of(context).size.width < AppSizes.tabletBreakpoint;
 
     return BaseLayout(
-      connectionContent: Expanded(
-        child: ListView.builder(
-          itemCount: devices.length,
-          itemBuilder: (context, index) {
-            final device = devices[index];
-            String buttonText;
-            Color backgroundColor;
-            Color foregroundColor;
+      connectionContent: ListenableBuilder(
+        listenable: _bluetoothService,
+        builder: (context, child) {
+          final allDevices = _bluetoothService.allDevices;
 
-            switch (device.status) {
-              case DeviceStatus.connect:
-                buttonText = 'connect';
-                backgroundColor = const Color.fromARGB(255, 226, 226, 226);
-                foregroundColor = Colors.black;
-                break;
-              case DeviceStatus.connected:
-                buttonText = 'connected';
-                backgroundColor = const Color(0xFF030211);
-                foregroundColor = Colors.white;
-                break;
-              case DeviceStatus.offline:
-                buttonText = 'offline';
-                backgroundColor = const Color.fromARGB(255, 203, 203, 203);
-                foregroundColor = const Color.fromARGB(255, 119, 119, 119);
-                break;
-            }
-
-            return AvailableDeviceContainer(
-              deviceName: device.name,
-              deviceFeat: device.features,
-              onPressed: () => _toggleStatus(index),
-              connectionButton: buttonText,
-              bgcolor: backgroundColor,
-              fgcolor: foregroundColor,
+          // Show permission error state
+          if (_bluetoothService.status.toLowerCase().contains('permission')) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.security, size: 48, color: Colors.orange),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Bluetooth Permissions Required',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 8),
+                  ElevatedButton(
+                    onPressed: () async {
+                      await _bluetoothService.ensurePermissions();
+                    },
+                    child: const Text('Grant Permissions'),
+                  ),
+                ],
+              ),
             );
-          },
-        ),
+          }
+
+          // Show scanning state
+          if (_bluetoothService.isScanning) {
+            return const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 16),
+                  Text('Scanning for devices...'),
+                ],
+              ),
+            );
+          }
+
+          // Show empty state
+          if (allDevices.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.bluetooth_searching, size: 48, color: Colors.grey),
+                  const SizedBox(height: 12),
+                  const Text('No devices found'),
+                  const SizedBox(height: 8),
+                  ElevatedButton(
+                    onPressed: () async {
+                      await _bluetoothService.scanDevices();
+                    },
+                    child: const Text('Scan for Devices'),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          // Show real Bluetooth devices
+          return Expanded(
+            child: ListView.builder(
+              itemCount: allDevices.length,
+              itemBuilder: (context, index) {
+                final device = allDevices[index];
+                final isConnected = device.address == _bluetoothService.connectedAddress;
+                String buttonText;
+                Color backgroundColor;
+                Color foregroundColor;
+
+                // Determine button state based on device status
+                if (isConnected) {
+                  buttonText = 'connected';
+                  backgroundColor = const Color(0xFF030211);
+                  foregroundColor = Colors.white;
+                } else if (device.isPaired) {
+                  buttonText = 'connect';
+                  backgroundColor = const Color.fromARGB(255, 226, 226, 226);
+                  foregroundColor = Colors.black;
+                } else {
+                  buttonText = 'pair';
+                  backgroundColor = Colors.blue.shade600;
+                  foregroundColor = Colors.white;
+                }
+
+                return AvailableDeviceContainer(
+                  deviceName: device.name,
+                  deviceFeat:
+                      device.isPaired
+                          ? 'Paired Bluetooth Device'
+                          : 'Available Bluetooth Device',
+                  onPressed: () => _handleDemoDeviceAction(device),
+                  connectionButton: buttonText,
+                  bgcolor: backgroundColor,
+                  fgcolor: foregroundColor,
+                );
+              },
+            ),
+          );
+        },
       ),
 
       // 🎬 Media Player Section (for music and video on mobile)
@@ -373,7 +521,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ? (isVideo && !isMobile
                     ? const PauseDisplay()
                     : MediaPlayerSection(media: activeMedia!))
-                : const SelectMediaDisplay(),
+                : _buildNoDeviceOrMediaDisplay(),
       ),
 
       contentLibraryMenu: ContentLibraryMenu(
@@ -390,5 +538,48 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ),
       ),
     );
+  }
+
+  /// Build display when no device is connected or no media selected
+  Widget _buildNoDeviceOrMediaDisplay() {
+    if (!_bluetoothService.isConnected) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.bluetooth_disabled,
+              size: 64,
+              color: Colors.grey.shade400,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'No Device Connected',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey.shade600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Connect to a Bluetooth device to start playing media',
+              style: TextStyle(color: Colors.grey.shade500),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: () async {
+                await _bluetoothService.scanDevices();
+              },
+              icon: const Icon(Icons.bluetooth),
+              label: const Text('Connect Device'),
+            ),
+          ],
+        ),
+      );
+    } else {
+      return const SelectMediaDisplay();
+    }
   }
 }
