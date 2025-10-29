@@ -122,7 +122,7 @@ class TabletLandscapeLayout extends StatelessWidget {
                               Text('Demo Content Library'),
                               SizedBox(height: 5),
                               contentLibraryMenu,
-                              mediaContent,
+                              Expanded(child: mediaContent),
                             ],
                           ),
                         ),
