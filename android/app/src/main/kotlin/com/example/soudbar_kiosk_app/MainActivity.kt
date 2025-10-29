@@ -77,6 +77,9 @@ class MainActivity : FlutterActivity() {
 
         methodChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
+                "getConnectedA2dpDevices" -> {
+                    result.success(getCurrentlyConnectedA2dpDevices())
+                }
                 "connectA2dp" -> {
                     val address = call.argument<String>("address")
                     if (address != null) result.success(connectA2dp(address))
@@ -101,6 +104,41 @@ class MainActivity : FlutterActivity() {
             }
         }
     }
+
+    private fun getCurrentlyConnectedA2dpDevices(): List<Map<String, String>> {
+        val connectedDevices = mutableListOf<Map<String, String>>()
+        adapter?.getProfileProxy(this, object : BluetoothProfile.ServiceListener {
+            override fun onServiceConnected(profile: Int, proxy: BluetoothProfile?) {
+                if (profile == BluetoothProfile.A2DP) {
+                    bluetoothA2dp = proxy as BluetoothA2dp
+                    try {
+                        val devices = bluetoothA2dp?.connectedDevices ?: emptyList()
+                        for (device in devices) {
+                            connectedDevices.add(
+                                mapOf(
+                                    "name" to (device.name ?: "Unknown"),
+                                    "address" to device.address
+                                )
+                            )
+                        }
+                        // Push immediately to Flutter
+                        val payload: HashMap<String, Any> = HashMap()
+                        payload["paired"] = getPairedList()
+                        payload["unpaired"] = ArrayList(unpairedDevices)
+                        payload["connected"] = connectedDevices
+                        methodChannel?.invokeMethod("devicesUpdated", payload)
+                    } catch (e: Exception) { e.printStackTrace() }
+                }
+            }
+
+            override fun onServiceDisconnected(profile: Int) {
+                if (profile == BluetoothProfile.A2DP) bluetoothA2dp = null
+            }
+        }, BluetoothProfile.A2DP)
+
+        return connectedDevices
+    }
+
 
     // Helper: get paired list as objects (used to send incremental updates)
     private fun getPairedList(): List<Map<String, String>> {
