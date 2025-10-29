@@ -26,6 +26,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // Current filter state
   MediaType? _currentFilter; // null means "All Content"
 
+  // Tab navigation state (0 = Devices, 1 = Media Library)
+  int _selectedTab = 0;
+
   // Note: Removed tab navigation - now using BaseLayout directly
 
   // Services
@@ -102,9 +105,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// Handle Bluetooth state changes
   void _onBluetoothStateChanged() {
-    // If device disconnects while playing, stop media
+    // If device connects, auto-switch to Media Library tab (index 1)
+    if (_bluetoothService.isConnected && _selectedTab == 0) {
+      setState(() {
+        _selectedTab = 1; // Switch to Media Library tab
+      });
+    }
+
+    // If device disconnects while playing, stop media and switch back to Devices tab
     if (!_bluetoothService.isConnected && activeMedia != null) {
       _stopCurrentMedia();
+      setState(() {
+        _selectedTab = 0; // Switch back to Devices tab
+      });
     }
   }
 
@@ -122,7 +135,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _togglePlay(int index) async {
-    // Check if device is connected before allowing media playbook
+    // Check if device is connected before allowing media playback
     if (!_bluetoothService.isConnected) {
       _showDeviceRequiredDialog();
       return;
@@ -130,6 +143,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     final selected = media[index];
     final wasPlaying = selected.isPlaying;
+
+    debugPrint('Toggle play for ${selected.title}, wasPlaying: $wasPlaying');
 
     // Always stop current media first to ensure proper state termination
     if (_mediaPlayerService.currentMedia != null) {
@@ -163,10 +178,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }
     });
 
-    // Load new media in the service if we're starting playbook
+    // Load new media in the service if we're starting playback
     if (!wasPlaying && activeMedia != null) {
-      // The MediaPlayerSection will handle loading and playing the media
-      // through the service when it receives the new activeMedia
+      debugPrint('Loading media: ${activeMedia!.title}');
+      // Defer media loading to after build completes to avoid setState during build
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await _mediaPlayerService.loadMedia(activeMedia!);
+      });
     }
   }
 
@@ -211,6 +229,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _refreshMediaData() async {
     _cloudMediaDataSource.clearCache();
     await _loadMediaData();
+  }
+
+  /// Handle tab change
+  void _onTabChanged(int index) {
+    setState(() {
+      _selectedTab = index;
+    });
   }
 
   /// Build media content with loading states
@@ -364,6 +389,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _handleDemoDeviceAction(DemoBluetoothDevice device) async {
     try {
       final connectedAddress = _bluetoothService.connectedAddress;
+      final isConnectingToDifferentDevice =
+          connectedAddress != null && connectedAddress != device.address;
+
+      // If connecting to a different device while another is connected
+      if (isConnectingToDifferentDevice) {
+        // Stop current media first
+        await _stopCurrentMedia();
+        // Disconnect current device
+        await _bluetoothService.disconnect();
+      }
 
       if (connectedAddress == device.address) {
         // Device is connected, so disconnect
@@ -397,6 +432,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         MediaQuery.of(context).size.width < AppSizes.tabletBreakpoint;
 
     return BaseLayout(
+      selectedTab: _selectedTab,
+      onTabChanged: _onTabChanged,
       connectionContent: ListenableBuilder(
         listenable: _bluetoothService,
         builder: (context, child) {
@@ -506,17 +543,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ),
 
       // 🎬 Media Player Section (for music and video on mobile)
-      mediaPlayerContent: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSizes.paddingM,
-          vertical: AppSizes.paddingM,
-        ),
-        child:
-            activeMedia != null
-                ? (isVideo && !isMobile
-                    ? const PauseDisplay()
-                    : MediaPlayerSection(media: activeMedia!))
-                : _buildNoDeviceOrMediaDisplay(),
+      mediaPlayerContent: ListenableBuilder(
+        listenable: Listenable.merge([_bluetoothService, _mediaPlayerService]),
+        builder: (context, child) {
+          print('Rebuilding Media Player Content, activeMedia: $activeMedia');
+          print(
+            'Bluetooth connected: ${_bluetoothService.isConnected}, '
+            'MediaPlayer currentMedia: ${_mediaPlayerService.currentMedia}',
+          );
+          print("isMobile: $isMobile, isVideo: $isVideo");
+          return Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSizes.paddingM,
+              vertical: AppSizes.paddingM,
+            ),
+            child:
+                activeMedia != null
+                    ? MediaPlayerSection(media: activeMedia!)
+                    : _buildNoDeviceOrMediaDisplay(),
+          );
+        },
       ),
 
       contentLibraryMenu: ContentLibraryMenu(
@@ -526,11 +572,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
         dialogueContent: () => _filterContent(MediaType.dialogue),
         selectedFilter: _currentFilter,
       ),
-      mediaContent: Expanded(
-        child: ListenableBuilder(
-          listenable: _mediaPlayerService,
-          builder: (context, child) => _buildMediaContent(),
-        ),
+      mediaContent: ListenableBuilder(
+        listenable: _mediaPlayerService,
+        builder: (context, child) => _buildMediaContent(),
       ),
     );
   }

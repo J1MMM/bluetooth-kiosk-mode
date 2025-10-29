@@ -51,7 +51,7 @@ enum BluetoothAdapterState { off, on, turningOn, turningOff, unknown }
 /// Native Bluetooth Service that interfaces with MainActivity
 class NativeBluetoothService extends ChangeNotifier {
   static const MethodChannel _channel = MethodChannel(
-    'com.example.soundbar_kiosk/bluetooth_a2dp',
+    'com.example.soudbar_kiosk_app/bluetooth_a2dp',
   );
 
   // Singleton pattern

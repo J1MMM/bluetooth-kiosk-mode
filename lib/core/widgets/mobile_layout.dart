@@ -8,6 +8,8 @@ class MobileLayout extends StatefulWidget {
   final Widget mediaPlayerContent;
   final Widget mediaContent;
   final Widget contentLibraryMenu;
+  final int selectedTab;
+  final ValueChanged<int> onTabChanged;
 
   const MobileLayout({
     super.key,
@@ -15,6 +17,8 @@ class MobileLayout extends StatefulWidget {
     required this.mediaPlayerContent,
     required this.mediaContent,
     required this.contentLibraryMenu,
+    this.selectedTab = 0,
+    required this.onTabChanged,
   });
 
   @override
@@ -22,7 +26,6 @@ class MobileLayout extends StatefulWidget {
 }
 
 class _MobileLayoutState extends State<MobileLayout> {
-  int _selectedContentTab = 0;
   final List<String> _contentTabs = ['Devices', 'Media Library'];
 
   @override
@@ -45,6 +48,9 @@ class _MobileLayoutState extends State<MobileLayout> {
                   children: [
                     // Media Player Section
                     Container(
+                      height:
+                          MediaQuery.of(context).size.height *
+                          0.5, // Provide fixed height for media player
                       decoration: AppTheme.cardDecoration,
                       child: widget.mediaPlayerContent,
                     ),
@@ -61,12 +67,8 @@ class _MobileLayoutState extends State<MobileLayout> {
                             Padding(
                               padding: const EdgeInsets.all(AppSizes.paddingM),
                               child: ContentNavigationTabs(
-                                selectedIndex: _selectedContentTab,
-                                onTabChanged: (index) {
-                                  setState(() {
-                                    _selectedContentTab = index;
-                                  });
-                                },
+                                selectedIndex: widget.selectedTab,
+                                onTabChanged: widget.onTabChanged,
                                 tabs: _contentTabs,
                               ),
                             ),
@@ -98,7 +100,7 @@ class _MobileLayoutState extends State<MobileLayout> {
   }
 
   Widget _buildTabContent() {
-    switch (_selectedContentTab) {
+    switch (widget.selectedTab) {
       case 0: // Devices
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -122,7 +124,7 @@ class _MobileLayoutState extends State<MobileLayout> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(child: widget.contentLibraryMenu),
-            Container(child: widget.mediaContent),
+            Expanded(child: widget.mediaContent),
           ],
         );
       default:

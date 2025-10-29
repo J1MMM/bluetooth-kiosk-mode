@@ -22,7 +22,10 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
   void initState() {
     super.initState();
     _mediaPlayerService = MediaPlayerService();
-    _loadMedia();
+    // Defer media loading to after build completes
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadMedia();
+    });
   }
 
   @override
@@ -30,7 +33,10 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.media.url != widget.media.url ||
         oldWidget.media.id != widget.media.id) {
-      _loadMedia();
+      // Defer media loading to after build completes
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _loadMedia();
+      });
     }
   }
 
@@ -60,11 +66,11 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
         return Column(
           children: [
             Expanded(child: _buildMediaDisplay(stateData)),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             _buildMediaInfo(stateData),
             if (!stateData.hasError && stateData.hasMedia) ...[
               _buildSeekBar(stateData),
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               // Add inline volume control for audio media
               if (!stateData.isVideo)
                 Padding(
@@ -76,7 +82,7 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
                     activeColor: Theme.of(context).primaryColor,
                   ),
                 ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               _buildPlayControls(stateData),
             ],
           ],
@@ -87,6 +93,7 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
 
   /// Build the media display area (video player or audio icon)
   Widget _buildMediaDisplay(MediaPlayerStateData stateData) {
+    print('Building media display with state: $stateData');
     if (stateData.hasError) {
       return Container(
         decoration: BoxDecoration(
@@ -192,7 +199,7 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
         borderRadius: BorderRadius.circular(12.0),
       ),
       child: const Center(
-        child: Icon(Icons.music_note_rounded, size: 100, color: Colors.grey),
+        child: Icon(Icons.music_note_rounded, size: 60, color: Colors.grey),
       ),
     );
   }

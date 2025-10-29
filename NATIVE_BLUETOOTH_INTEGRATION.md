@@ -45,7 +45,7 @@ I've successfully integrated your native Android Bluetooth functionality with th
 
 ## 🎛️ MainActivity Integration
 
-### **Method Channel**: `com.example.bluetooth_demo/bluetooth_a2dp`
+### **Method Channel**: `com.example.soudbar_kiosk_app/bluetooth_a2dp`
 
 #### **Flutter → Android Methods:**
 - `getBluetoothDevices()` - Scan and return device lists

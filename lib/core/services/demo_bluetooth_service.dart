@@ -41,7 +41,7 @@ class DemoBluetoothDevice {
 
 class DemoBluetoothService extends ChangeNotifier {
   static const _channel = MethodChannel(
-    'com.example.soundbar_kiosk/bluetooth_a2dp',
+    'com.example.soudbar_kiosk_app/bluetooth_a2dp',
   );
 
   // Singleton
@@ -56,6 +56,7 @@ class DemoBluetoothService extends ChangeNotifier {
   // State
   List<DemoBluetoothDevice> _pairedDevices = [];
   List<DemoBluetoothDevice> _unpairedDevices = [];
+  List<DemoBluetoothDevice> _connectedDevices = [];
   String _status = "Idle";
   bool _isScanning = false;
   String? _connectedAddress;
@@ -65,6 +66,8 @@ class DemoBluetoothService extends ChangeNotifier {
       List.unmodifiable(_pairedDevices);
   List<DemoBluetoothDevice> get unpairedDevices =>
       List.unmodifiable(_unpairedDevices);
+  List<DemoBluetoothDevice> get connectedDevices =>
+      List.unmodifiable(_connectedDevices);
   List<DemoBluetoothDevice> get allDevices => [
     ..._pairedDevices,
     ..._unpairedDevices,
@@ -105,6 +108,7 @@ class DemoBluetoothService extends ChangeNotifier {
 
       final pairedList = data['paired'] as List? ?? [];
       final unpairedList = data['unpaired'] as List? ?? [];
+      final connectedList = data['connected'] as List? ?? [];
 
       _pairedDevices =
           pairedList
@@ -136,8 +140,30 @@ class DemoBluetoothService extends ChangeNotifier {
               )
               .toList();
 
+      _connectedDevices =
+          connectedList
+              .map(
+                (e) =>
+                    DemoBluetoothDevice.fromMap(Map<String, dynamic>.from(e)),
+              )
+              .map(
+                (device) => DemoBluetoothDevice(
+                  name: device.name,
+                  address: device.address,
+                  isPaired: true, // Connected devices are typically paired
+                ),
+              )
+              .toList();
+
+      // Update connected address if we have connected devices
+      if (_connectedDevices.isNotEmpty) {
+        _connectedAddress = _connectedDevices.first.address;
+      } else if (connectedList.isEmpty) {
+        _connectedAddress = null;
+      }
+
       _status =
-          "Scan updated - Found ${_pairedDevices.length} paired, ${_unpairedDevices.length} available";
+          "Scan updated - Found ${_pairedDevices.length} paired, ${_unpairedDevices.length} available, ${_connectedDevices.length} connected";
       notifyListeners();
     }
   }
@@ -150,12 +176,30 @@ class DemoBluetoothService extends ChangeNotifier {
 
   void _handleA2dpConnected(dynamic arguments) {
     _connectedAddress = arguments as String?;
+
+    // Add connected device to the connected devices list if not already there
+    if (_connectedAddress != null) {
+      final existingDevice = _pairedDevices.firstWhere(
+        (device) => device.address == _connectedAddress,
+        orElse:
+            () => DemoBluetoothDevice(
+              name: "Unknown Device",
+              address: _connectedAddress!,
+              isPaired: true,
+            ),
+      );
+
+      // Update connected devices list
+      _connectedDevices = [existingDevice];
+    }
+
     _status = "Connected to $_connectedAddress";
     notifyListeners();
   }
 
   void _handleA2dpDisconnected() {
     _connectedAddress = null;
+    _connectedDevices.clear(); // Clear connected devices list
     _status = "Disconnected";
     notifyListeners();
   }
@@ -204,11 +248,12 @@ class DemoBluetoothService extends ChangeNotifier {
     _status = "Scanning...";
     _pairedDevices.clear();
     _unpairedDevices.clear();
+    // Don't clear connected devices during scan as they should persist
     notifyListeners();
 
     try {
       final result = await _channel.invokeMethod('getBluetoothDevices');
-
+      print('Scan result: $result');
       // Handle immediate result
       if (result is Map) {
         final data = Map<String, dynamic>.from(result);

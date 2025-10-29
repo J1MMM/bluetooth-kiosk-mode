@@ -39,7 +39,7 @@ class InlineVolumeControl extends StatelessWidget {
                 onTap: () => mediaPlayerService.toggleMute(),
                 child: Icon(
                   _getVolumeIcon(volume, isMuted),
-                  size: 16,
+                  size: 14,
                   color:
                       isMuted
                           ? Colors.red
@@ -51,12 +51,12 @@ class InlineVolumeControl extends StatelessWidget {
               Expanded(
                 child: SliderTheme(
                   data: SliderTheme.of(context).copyWith(
-                    trackHeight: 2,
+                    trackHeight: 1.5,
                     thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: 6,
+                      enabledThumbRadius: 4,
                     ),
                     overlayShape: const RoundSliderOverlayShape(
-                      overlayRadius: 12,
+                      overlayRadius: 8,
                     ),
                     activeTrackColor:
                         activeColor ?? Theme.of(context).primaryColor,
@@ -84,7 +84,7 @@ class InlineVolumeControl extends StatelessWidget {
                   child: Text(
                     '${(volume * 100).round()}%',
                     style: const TextStyle(
-                      fontSize: 10,
+                      fontSize: 8,
                       color: Colors.white,
                       fontWeight: FontWeight.w500,
                     ),
