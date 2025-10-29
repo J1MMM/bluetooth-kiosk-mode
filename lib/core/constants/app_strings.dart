@@ -4,7 +4,7 @@ class AppStrings {
 
   // App info
   static const String appName = 'Soundbar Kiosk App';
-  static const String appTitle = 'Soundbar Demo Station';
+  static const String appTitle = 'SONY Soundbar Kiosk App';
 
   // Sony branding
   static const String sonyLogo = 'Sony Logo';

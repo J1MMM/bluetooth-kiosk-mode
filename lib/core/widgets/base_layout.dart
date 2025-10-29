@@ -9,6 +9,8 @@ class BaseLayout extends StatelessWidget {
   final Widget mediaPlayerContent;
   final Widget mediaContent;
   final Widget contentLibraryMenu;
+  final int selectedTab;
+  final ValueChanged<int> onTabChanged;
 
   const BaseLayout({
     super.key,
@@ -16,6 +18,8 @@ class BaseLayout extends StatelessWidget {
     required this.mediaPlayerContent,
     required this.mediaContent,
     required this.contentLibraryMenu,
+    this.selectedTab = 0,
+    required this.onTabChanged,
   });
 
   @override
@@ -25,7 +29,7 @@ class BaseLayout extends StatelessWidget {
     final bool isTablet = screenWidth > AppSizes.tabletBreakpoint;
 
     if (isTablet && screenWidth > screenHeight) {
-      // Landscape tablet
+      // Landscape tablet - no tabs needed for tablets, all content visible
       return TabletLandscapeLayout(
         connectionContent: connectionContent,
         mediaPlayerContent: mediaPlayerContent,
@@ -33,7 +37,7 @@ class BaseLayout extends StatelessWidget {
         contentLibraryMenu: contentLibraryMenu,
       );
     } else if (isTablet && screenHeight > screenWidth) {
-      // Portrait tablet
+      // Portrait tablet - no tabs needed for tablets, all content visible
       return TabletPortraitLayout(
         connectionContent: connectionContent,
         mediaPlayerContent: mediaPlayerContent,
@@ -41,12 +45,14 @@ class BaseLayout extends StatelessWidget {
         contentLibraryMenu: contentLibraryMenu,
       );
     } else {
-      // Mobile
+      // Mobile - requires tab navigation
       return MobileLayout(
         connectionContent: connectionContent,
         mediaPlayerContent: mediaPlayerContent,
         mediaContent: mediaContent,
         contentLibraryMenu: contentLibraryMenu,
+        selectedTab: selectedTab,
+        onTabChanged: onTabChanged,
       );
     }
   }

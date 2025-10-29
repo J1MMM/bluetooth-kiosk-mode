@@ -20,7 +20,7 @@ class SeekBar extends StatelessWidget {
     final hours = duration.inHours;
     final minutes = duration.inMinutes.remainder(60);
     final seconds = duration.inSeconds.remainder(60);
-    
+
     if (hours > 0) {
       return '${twoDigits(hours)}:${twoDigits(minutes)}:${twoDigits(seconds)}';
     } else {
@@ -30,8 +30,12 @@ class SeekBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double max = totalDuration.inMilliseconds.toDouble().clamp(1, double.infinity);
-    final double value = currentPosition.inMilliseconds.clamp(0, max).toDouble();
+    final double max = totalDuration.inMilliseconds.toDouble().clamp(
+      1,
+      double.infinity,
+    );
+    final double value =
+        currentPosition.inMilliseconds.clamp(0, max).toDouble();
 
     return Column(
       children: [
@@ -51,12 +55,18 @@ class SeekBar extends StatelessWidget {
           },
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+          padding: const EdgeInsets.symmetric(horizontal: 12.0),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(_formatDuration(currentPosition)),
-              Text(_formatDuration(totalDuration)),
+              Text(
+                _formatDuration(currentPosition),
+                style: const TextStyle(fontSize: 12),
+              ),
+              Text(
+                _formatDuration(totalDuration),
+                style: const TextStyle(fontSize: 12),
+              ),
             ],
           ),
         ),

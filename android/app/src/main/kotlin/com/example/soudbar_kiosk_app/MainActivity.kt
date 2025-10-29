@@ -1,19 +1,14 @@
 package com.example.soudbar_kiosk_app
 
-
-import android.Manifest
 import android.bluetooth.*
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.RequiresApi
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -21,7 +16,7 @@ import io.flutter.plugin.common.MethodChannel
 @RequiresApi(Build.VERSION_CODES.S)
 class MainActivity : FlutterActivity() {
 
-    private val CHANNEL = "com.example.soundbar_kiosk/bluetooth_a2dp"
+    private val CHANNEL = "com.example.soudbar_kiosk_app/bluetooth_a2dp"
     private var bluetoothA2dp: BluetoothA2dp? = null
     private var targetDevice: BluetoothDevice? = null
     private var methodChannel: MethodChannel? = null
@@ -29,16 +24,6 @@ class MainActivity : FlutterActivity() {
 
     private val unpairedDevices = mutableListOf<Map<String, String>>()
     private val handler = Handler(Looper.getMainLooper())
-
-    // Permission request codes
-    private val BLUETOOTH_PERMISSION_REQUEST_CODE = 1001
-    
-    // Required permissions for Android 12+
-    private val requiredPermissions = arrayOf(
-        Manifest.permission.BLUETOOTH_CONNECT,
-        Manifest.permission.BLUETOOTH_SCAN,
-        Manifest.permission.ACCESS_FINE_LOCATION
-    )
 
     // Scan receiver: collects discovered (unpaired) devices
     private val scanReceiver = object : BroadcastReceiver() {
@@ -57,6 +42,7 @@ class MainActivity : FlutterActivity() {
                             val payload: HashMap<String, Any> = HashMap()
                             payload["paired"] = getPairedList()
                             payload["unpaired"] = ArrayList(unpairedDevices)
+                            payload["connected"] = getConnectedDevices()
                             methodChannel?.invokeMethod("devicesUpdated", payload)
                         }
                     }
@@ -81,31 +67,6 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    // Bluetooth state receiver: monitors when Bluetooth is turned on/off
-    private val bluetoothStateReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            when (intent?.action) {
-                BluetoothAdapter.ACTION_STATE_CHANGED -> {
-                    val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
-                    when (state) {
-                        BluetoothAdapter.STATE_OFF -> {
-                            methodChannel?.invokeMethod("bluetoothStateChanged", mapOf("state" to "off"))
-                        }
-                        BluetoothAdapter.STATE_ON -> {
-                            methodChannel?.invokeMethod("bluetoothStateChanged", mapOf("state" to "on"))
-                        }
-                        BluetoothAdapter.STATE_TURNING_ON -> {
-                            methodChannel?.invokeMethod("bluetoothStateChanged", mapOf("state" to "turning_on"))
-                        }
-                        BluetoothAdapter.STATE_TURNING_OFF -> {
-                            methodChannel?.invokeMethod("bluetoothStateChanged", mapOf("state" to "turning_off"))
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
@@ -113,7 +74,6 @@ class MainActivity : FlutterActivity() {
         // Register receivers
         registerReceiver(a2dpReceiver, IntentFilter(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED))
         registerReceiver(scanReceiver, IntentFilter(BluetoothDevice.ACTION_FOUND))
-        registerReceiver(bluetoothStateReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
 
         methodChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -137,21 +97,6 @@ class MainActivity : FlutterActivity() {
                     if (address != null) result.success(unpairDevice(address))
                     else result.error("NO_ADDRESS", "No address provided", null)
                 }
-                "isBluetoothEnabled" -> {
-                    result.success(adapter?.isEnabled ?: false)
-                }
-                "enableBluetooth" -> {
-                    result.success(enableBluetooth())
-                }
-                "disableBluetooth" -> {
-                    result.success(disableBluetooth())
-                }
-                "requestBluetoothPermissions" -> {
-                    result.success(requestBluetoothPermissions())
-                }
-                "checkBluetoothPermissions" -> {
-                    result.success(hasBluetoothPermissions())
-                }
                 else -> result.notImplemented()
             }
         }
@@ -159,20 +104,33 @@ class MainActivity : FlutterActivity() {
 
     // Helper: get paired list as objects (used to send incremental updates)
     private fun getPairedList(): List<Map<String, String>> {
-        return try {
-            // Check permissions first
-            if (!hasBluetoothPermissions()) {
-                return emptyList()
+        return adapter?.bondedDevices?.map { device ->
+            mapOf("name" to (device.name ?: "Unknown"), "address" to device.address)
+        } ?: emptyList()
+    }
+
+    // Helper: get connected devices list
+    private fun getConnectedDevices(): List<Map<String, String>> {
+        val connectedDevices = mutableListOf<Map<String, String>>()
+        
+        bluetoothA2dp?.let { a2dp ->
+            try {
+                val connectedDevicesList = a2dp.connectedDevices
+                connectedDevices.addAll(
+                    connectedDevicesList.map { device ->
+                        mapOf(
+                            "name" to (device.name ?: "Unknown"),
+                            "address" to device.address
+                        )
+                    }
+                )
+            } catch (e: Exception) {
+                // Handle any security exceptions or other errors
+                e.printStackTrace()
             }
-            
-            adapter?.bondedDevices?.map { device ->
-                mapOf("name" to (device.name ?: "Unknown"), "address" to device.address)
-            } ?: emptyList()
-        } catch (e: SecurityException) {
-            // Handle missing BLUETOOTH_CONNECT permission
-            methodChannel?.invokeMethod("bluetoothPermissionError", "Missing BLUETOOTH_CONNECT permission")
-            emptyList()
         }
+        
+        return connectedDevices
     }
 
     /**
@@ -180,40 +138,24 @@ class MainActivity : FlutterActivity() {
      * When discovery finishes (~10 seconds), "devicesUpdated" method will be invoked with final lists.
      */
     private fun getBluetoothDevices(): Map<String, Any> {
-        // Check permissions first
-        if (!hasBluetoothPermissions()) {
-            methodChannel?.invokeMethod("bluetoothPermissionError", "Bluetooth permissions required")
-            return mapOf(
-                "paired" to emptyList<Map<String, String>>(),
-                "unpaired" to emptyList<Map<String, String>>()
-            )
-        }
-
         // paired devices immediate
         val pairedDevices = getPairedList()
+        val connectedDevices = getConnectedDevices()
 
         // prepare unpaired list and start discovery
         unpairedDevices.clear()
         adapter?.let { btAdapter ->
-            try {
-                if (btAdapter.isDiscovering) btAdapter.cancelDiscovery()
-                btAdapter.startDiscovery()
-            } catch (e: SecurityException) {
-                // Handle missing BLUETOOTH_SCAN permission
-                methodChannel?.invokeMethod("bluetoothPermissionError", "Missing BLUETOOTH_SCAN permission")
-            }
+            if (btAdapter.isDiscovering) btAdapter.cancelDiscovery()
+            btAdapter.startDiscovery()
         }
 
         // schedule stop discovery & push final result after 10s
         handler.postDelayed({
-            try {
-                adapter?.cancelDiscovery()
-            } catch (e: SecurityException) {
-                // Handle permission error silently for cleanup
-            }
+            adapter?.cancelDiscovery()
             val payload: HashMap<String, Any> = HashMap()
             payload["paired"] = getPairedList() // Get fresh paired devices
             payload["unpaired"] = ArrayList(unpairedDevices)
+            payload["connected"] = getConnectedDevices() // Include connected devices
             methodChannel?.invokeMethod("devicesUpdated", payload)
             methodChannel?.invokeMethod("bluetoothScanFinished", null)
         }, 10_000)
@@ -221,6 +163,7 @@ class MainActivity : FlutterActivity() {
         val response: HashMap<String, Any> = HashMap()
         response["paired"] = pairedDevices
         response["unpaired"] = ArrayList(unpairedDevices) // likely empty immediately
+        response["connected"] = connectedDevices // Include connected devices in immediate response
         return response
     }
 
@@ -305,84 +248,9 @@ class MainActivity : FlutterActivity() {
         return false
     }
 
-    /**
-     * Enable Bluetooth programmatically (for kiosk mode)
-     */
-    private fun enableBluetooth(): Boolean {
-        return try {
-            adapter?.enable() ?: false
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
-        }
-    }
-
-    /**
-     * Disable Bluetooth programmatically (for kiosk mode)
-     */
-    private fun disableBluetooth(): Boolean {
-        return try {
-            adapter?.disable() ?: false
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
-        }
-    }
-
-    /**
-     * Check if all required Bluetooth permissions are granted
-     */
-    private fun hasBluetoothPermissions(): Boolean {
-        return requiredPermissions.all { permission ->
-            ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
-        }
-    }
-
-    /**
-     * Request Bluetooth permissions
-     */
-    private fun requestBluetoothPermissions(): Boolean {
-        val missingPermissions = requiredPermissions.filter { permission ->
-            ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED
-        }
-
-        return if (missingPermissions.isNotEmpty()) {
-            ActivityCompat.requestPermissions(
-                this,
-                missingPermissions.toTypedArray(),
-                BLUETOOTH_PERMISSION_REQUEST_CODE
-            )
-            false // Will be handled in onRequestPermissionsResult
-        } else {
-            true // All permissions already granted
-        }
-    }
-
-    /**
-     * Handle permission request results
-     */
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        
-        if (requestCode == BLUETOOTH_PERMISSION_REQUEST_CODE) {
-            val allGranted = grantResults.all { it == PackageManager.PERMISSION_GRANTED }
-            
-            if (allGranted) {
-                methodChannel?.invokeMethod("bluetoothPermissionGranted", true)
-            } else {
-                methodChannel?.invokeMethod("bluetoothPermissionDenied", "Bluetooth permissions are required for device connection")
-            }
-        }
-    }
-
     override fun onDestroy() {
         super.onDestroy()
         try { unregisterReceiver(a2dpReceiver) } catch (e: Exception) {}
         try { unregisterReceiver(scanReceiver) } catch (e: Exception) {}
-        try { unregisterReceiver(bluetoothStateReceiver) } catch (e: Exception) {}
     }
 }

@@ -40,7 +40,7 @@ class PlayControls extends StatelessWidget {
       children: [
         // ⏮️ Skip Previous
         IconButton(
-          iconSize: 40,
+          iconSize: 26,
           icon: const Icon(Icons.skip_previous),
           onPressed:
               isAudio
@@ -52,7 +52,7 @@ class PlayControls extends StatelessWidget {
 
         // ⏪ Rewind 10s
         IconButton(
-          iconSize: 36,
+          iconSize: 22,
           icon: const Icon(Icons.replay_10),
           onPressed: () async {
             final position =
@@ -73,14 +73,14 @@ class PlayControls extends StatelessWidget {
 
         // ▶️ / ⏸️ Play/Pause
         IconButton(
-          iconSize: 64,
+          iconSize: 40,
           icon: Icon(isPlaying ? Icons.pause_circle : Icons.play_circle),
           onPressed: onTogglePlayPause,
         ),
 
         // ⏩ Forward 10s
         IconButton(
-          iconSize: 36,
+          iconSize: 22,
           icon: const Icon(Icons.forward_10),
           onPressed: () async {
             final duration =
@@ -106,7 +106,7 @@ class PlayControls extends StatelessWidget {
 
         // ⏭️ Skip Next
         IconButton(
-          iconSize: 40,
+          iconSize: 26,
           icon: const Icon(Icons.skip_next),
           onPressed:
               isAudio
