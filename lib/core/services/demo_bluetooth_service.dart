@@ -239,6 +239,23 @@ class DemoBluetoothService extends ChangeNotifier {
     }
   }
 
+  Future<List<DemoBluetoothDevice>> getConnectedA2dpDevices() async {
+    try {
+      final result = await _channel.invokeMethod('getConnectedA2dpDevices');
+      if (result is List) {
+        return result
+            .map(
+              (e) => DemoBluetoothDevice.fromMap(Map<String, dynamic>.from(e)),
+            )
+            .toList();
+      }
+    } catch (e) {
+      _status = "Error fetching connected devices: $e";
+      notifyListeners();
+    }
+    return [];
+  }
+
   // Scan for devices
   Future<void> scanDevices() async {
     final hasPermissions = await ensurePermissions();

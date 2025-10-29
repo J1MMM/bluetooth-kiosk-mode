@@ -16,7 +16,6 @@ class PlayerScreen extends StatefulWidget {
 }
 
 class _PlayerScreenState extends State<PlayerScreen> {
-  late List<DeviceModel> devices;
   List<MediaModel> media = [];
   List<MediaModel> allMedia = []; // Store all media for filtering
   MediaModel? activeMedia;
@@ -32,7 +31,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // Note: Removed tab navigation - now using BaseLayout directly
 
   // Services
-  final _deviceDataSource = SampleDeviceDataSource();
   final _cloudMediaDataSource = CloudMediaDataSource();
   final _sampleMediaDataSource = SampleMediaDataSource(); // Fallback
   late MediaPlayerService _mediaPlayerService;
@@ -41,7 +39,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
-    devices = _deviceDataSource.getAllDevices();
     _mediaPlayerService = MediaPlayerService();
     _bluetoothService = DemoBluetoothService();
 
@@ -54,14 +51,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _initBluetoothOnStart();
   }
 
-  /// Initialize Bluetooth on app start
   Future<void> _initBluetoothOnStart() async {
     // Small delay to let the app fully initialize
-    await Future.delayed(const Duration(milliseconds: 1000));
+    print("Start Delay before Bluetooth Scan");
+    await Future.delayed(const Duration(seconds: 2));
 
     try {
+      print("Initiating Bluetooth Scan on App Start");
       // Auto-scan for devices if permissions are granted
       await _bluetoothService.scanDevices();
+      debugPrint('Bluetooth scan started on app init');
+
+      // Check for connected devices
+      if (_bluetoothService.isConnected) {
+        final connectedDevice = _bluetoothService.connectedDevices.first;
+        debugPrint(
+          'Already connected to: ${connectedDevice.name} (${connectedDevice.address})',
+        );
+      } else {
+        debugPrint('No device currently connected');
+      }
     } catch (e) {
       debugPrint('Startup Bluetooth scan failed: $e');
     }
@@ -406,6 +415,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       } else if (device.isPaired) {
         // Device is paired but not connected, so connect
         await _bluetoothService.connectA2dp(device.address);
+        await Future.delayed(const Duration(milliseconds: 500));
+        await _bluetoothService.scanDevices();
       } else {
         // Device is not paired, so pair it first
         await _bluetoothService.pairDevice(device.address);
@@ -516,7 +527,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   backgroundColor = const Color(0xFF030211);
                   foregroundColor = Colors.white;
                 } else if (device.isPaired) {
-                  buttonText = 'connect';
+                  buttonText = 'connectzz';
                   backgroundColor = const Color.fromARGB(255, 226, 226, 226);
                   foregroundColor = Colors.black;
                 } else {
@@ -546,12 +557,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
       mediaPlayerContent: ListenableBuilder(
         listenable: Listenable.merge([_bluetoothService, _mediaPlayerService]),
         builder: (context, child) {
-          print('Rebuilding Media Player Content, activeMedia: $activeMedia');
-          print(
-            'Bluetooth connected: ${_bluetoothService.isConnected}, '
-            'MediaPlayer currentMedia: ${_mediaPlayerService.currentMedia}',
-          );
-          print("isMobile: $isMobile, isVideo: $isVideo");
+          // print('Rebuilding Media Player Content, activeMedia: $activeMedia');
+          // print(
+          //   'Bluetooth connected: ${_bluetoothService.isConnected}, '
+          //   'MediaPlayer currentMedia: ${_mediaPlayerService.currentMedia}',
+          // );
+          // print("isMobile: $isMobile, isVideo: $isVideo");
           return Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSizes.paddingM,
@@ -612,7 +623,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 await _bluetoothService.scanDevices();
               },
               icon: const Icon(Icons.bluetooth),
-              label: const Text('Connect Device'),
+              label: const Text('scan Device'),
             ),
           ],
         ),
