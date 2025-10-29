@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:soundbar_kiosk_app/presentation/shared/widgets/tabletWidgets/custom_appbar.dart';
-import 'package:soundbar_kiosk_app/presentation/shared/widgets/tabletWidgets/custom_footer.dart';
+import '../constants/constants.dart';
+import '../../presentation/shared/widgets/tabletWidgets/custom_appbar.dart';
+import '../../presentation/shared/widgets/content_navigation.dart';
 
-class TabletPortraitLayout extends StatelessWidget {
+class TabletPortraitLayout extends StatefulWidget {
   final Widget connectionContent;
   final Widget mediaPlayerContent;
   final Widget mediaContent;
   final Widget contentLibraryMenu;
+  final int selectedTab;
+  final ValueChanged<int> onTabChanged;
 
   const TabletPortraitLayout({
     super.key,
@@ -14,127 +17,118 @@ class TabletPortraitLayout extends StatelessWidget {
     required this.mediaPlayerContent,
     required this.mediaContent,
     required this.contentLibraryMenu,
+    this.selectedTab = 0,
+    required this.onTabChanged,
   });
+
+  @override
+  State<TabletPortraitLayout> createState() => _TabletPortraitLayoutState();
+}
+
+class _TabletPortraitLayoutState extends State<TabletPortraitLayout> {
+  final List<String> _contentTabs = ['Devices', 'Media Library'];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(16.0),
+          padding: const EdgeInsets.all(AppSizes.paddingXS),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               CustomAppbar(
-                title: 'Sony Logo',
-                subTitle: 'Experience Sony premium audio quality.',
+                title: AppStrings.sonyLogo,
+                subTitle: AppStrings.sonyTagline,
               ),
-              SizedBox(height: 10),
+              const SizedBox(height: AppSizes.spaceS),
               Expanded(
                 child: Column(
                   children: [
+                    // Media Player Section
+                    Container(
+                      height:
+                          MediaQuery.of(context).size.height *
+                          0.5, // Provide fixed height for media player
+                      decoration: AppTheme.cardDecoration,
+                      child: widget.mediaPlayerContent,
+                    ),
+                    const SizedBox(height: AppSizes.spaceS),
+
+                    // Content Navigation and Display Section
                     Expanded(
-                      flex: 2,
+                      flex: 3,
                       child: Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: Color(0xFFDDDDDD),
-                            width: 1,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.05),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(10.0),
-                          child: Column(
-                            children: [
-                              Container(
-                                padding: EdgeInsets.fromLTRB(0, 0, 0, 10),
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.bluetooth_rounded),
-                                    Text('Connected Sony Devices'),
-                                  ],
-                                ),
+                        decoration: AppTheme.cardDecoration,
+                        child: Column(
+                          children: [
+                            // Navigation Tabs
+                            Padding(
+                              padding: const EdgeInsets.all(AppSizes.paddingM),
+                              child: ContentNavigationTabs(
+                                selectedIndex: widget.selectedTab,
+                                onTabChanged: widget.onTabChanged,
+                                tabs: _contentTabs,
                               ),
-                              connectionContent,
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: 10),
-                    Expanded(
-                      flex: 4,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: Color(0xFFDDDDDD),
-                            width: 1,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.05),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
+                            ),
+
+                            // Content Display
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  AppSizes.paddingM,
+                                  0,
+                                  AppSizes.paddingM,
+                                  AppSizes.paddingM,
+                                ),
+                                child: _buildTabContent(),
+                              ),
                             ),
                           ],
-                        ),
-                        child: mediaPlayerContent,
-                      ),
-                    ),
-                    SizedBox(height: 10),
-                    Expanded(
-                      flex: 2,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: Color(0xFFDDDDDD),
-                            width: 1,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.05),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(10.0),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Demo Content Library'),
-                              SizedBox(height: 5),
-                              contentLibraryMenu,
-                              mediaContent,
-                            ],
-                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-              SizedBox(height: 10),
-              CustomFooter(systemStatus: 'System Active'),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Widget _buildTabContent() {
+    switch (widget.selectedTab) {
+      case 0: // Devices
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.bluetooth_rounded),
+                const SizedBox(width: AppSizes.spaceS),
+                Text(
+                  'Connected Sony Devices',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSizes.spaceS),
+            Expanded(child: widget.connectionContent),
+          ],
+        );
+      case 1: // Media Library
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(child: widget.contentLibraryMenu),
+            Expanded(child: widget.mediaContent),
+          ],
+        );
+      default:
+        return Container();
+    }
   }
 }
