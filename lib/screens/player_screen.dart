@@ -527,7 +527,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   backgroundColor = const Color(0xFF030211);
                   foregroundColor = Colors.white;
                 } else if (device.isPaired) {
-                  buttonText = 'connectzz';
+                  buttonText = 'connect';
                   backgroundColor = const Color.fromARGB(255, 226, 226, 226);
                   foregroundColor = Colors.black;
                 } else {
