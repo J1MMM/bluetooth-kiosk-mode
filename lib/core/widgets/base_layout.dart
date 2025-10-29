@@ -43,6 +43,8 @@ class BaseLayout extends StatelessWidget {
         mediaPlayerContent: mediaPlayerContent,
         mediaContent: mediaContent,
         contentLibraryMenu: contentLibraryMenu,
+        selectedTab: selectedTab,
+        onTabChanged: onTabChanged,
       );
     } else {
       // Mobile - requires tab navigation
