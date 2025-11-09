@@ -439,8 +439,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final isVideo = activeMedia?.type == MediaType.movie;
 
     // Detect if this is a "mobile" layout
-    final isMobile =
-        MediaQuery.of(context).size.width < AppSizes.tabletBreakpoint;
+    final size = MediaQuery.of(context).size;
+    final isMobile = size.width < AppSizes.tabletBreakpoint;
+    final isTabletLandscape = 
+        size.width >= AppSizes.tabletBreakpoint && size.width > size.height;
 
     return BaseLayout(
       selectedTab: _selectedTab,
@@ -554,27 +556,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ),
 
       // 🎬 Media Player Section (for music and video on mobile)
-      mediaPlayerContent: ListenableBuilder(
-        listenable: Listenable.merge([_bluetoothService, _mediaPlayerService]),
-        builder: (context, child) {
-          // print('Rebuilding Media Player Content, activeMedia: $activeMedia');
-          // print(
-          //   'Bluetooth connected: ${_bluetoothService.isConnected}, '
-          //   'MediaPlayer currentMedia: ${_mediaPlayerService.currentMedia}',
-          // );
-          // print("isMobile: $isMobile, isVideo: $isVideo");
-          return Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSizes.paddingM,
-              vertical: AppSizes.paddingM,
-            ),
-            child:
-                activeMedia != null
-                    ? MediaPlayerSection(media: activeMedia!)
-                    : _buildNoDeviceOrMediaDisplay(),
-          );
-        },
-      ),
+      mediaPlayerContent: !isTabletLandscape || !isVideo
+        ? ListenableBuilder(
+          listenable: Listenable.merge([_bluetoothService, _mediaPlayerService]),
+          builder: (context, child) {
+            // print('Rebuilding Media Player Content, activeMedia: $activeMedia');
+            // print(
+            //   'Bluetooth connected: ${_bluetoothService.isConnected}, '
+            //   'MediaPlayer currentMedia: ${_mediaPlayerService.currentMedia}',
+            // );
+            // print("isMobile: $isMobile, isVideo: $isVideo");
+            return Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSizes.paddingM,
+                vertical: AppSizes.paddingM,
+              ),
+              child:
+                  activeMedia != null
+                      ? MediaPlayerSection(media: activeMedia!)
+                      : _buildNoDeviceOrMediaDisplay(),
+            );
+          },
+        )
+        : const SizedBox.shrink(), // hide player here if video in tablet landscape
 
       contentLibraryMenu: ContentLibraryMenu(
         allContent: () => _filterContent(null),
@@ -585,7 +589,37 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ),
       mediaContent: ListenableBuilder(
         listenable: _mediaPlayerService,
-        builder: (context, child) => _buildMediaContent(),
+        builder: (context, child) {
+          // When tablet landscape and video → show player here
+          if (isTabletLandscape && isVideo && activeMedia != null) {
+            return Stack(
+              children: [
+                Positioned.fill(
+                  child: MediaPlayerSection(media: activeMedia!),
+                ),
+                Positioned(
+                  top: 5,
+                  left: 5,
+                  child: IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white, size: 18),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.black54,
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        activeMedia = null;
+                        _mediaPlayerService.stop();
+                      });
+                    },
+                  ),
+                ),
+              ],
+            );
+          }
+
+          // Otherwise, show normal content list/grid
+          return _buildMediaContent();
+        },
       ),
     );
   }
