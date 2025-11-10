@@ -5,6 +5,7 @@ import '../features/content_library/content_library.dart';
 import '../features/device_management/device_management.dart';
 import '../features/media_player/media_player.dart';
 import '../features/null_display/null_display.dart';
+import '../features/content_library/data/datasources/local_media_data_source.dart';
 
 class PlayerScreen extends StatefulWidget {
   // static const routeName = '/PlayerDemo';
@@ -31,7 +32,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // Note: Removed tab navigation - now using BaseLayout directly
 
   // Services
-  final _cloudMediaDataSource = CloudMediaDataSource();
+  final _localMediaDataSource = LocalMediaDataSource();
   final _sampleMediaDataSource = SampleMediaDataSource(); // Fallback
   late MediaPlayerService _mediaPlayerService;
   late DemoBluetoothService _bluetoothService;
@@ -76,7 +77,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  /// Load media data from cloud API with fallback to sample data
+  /// Load media data from local folder with fallback to sample data
   Future<void> _loadMediaData() async {
     setState(() {
       isLoadingMedia = true;
@@ -84,29 +85,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
 
     try {
-      // Try to load from cloud API
-      allMedia = await _cloudMediaDataSource.getAllMedia();
-      media = List.from(allMedia); // Start with all media displayed
+      // Try to load from local folder
+      allMedia = await _localMediaDataSource.getAllMediaFromDefault();
 
       setState(() {
         isLoadingMedia = false;
+        _applyCurrentFilter();
       });
     } catch (e) {
-      print('Failed to load cloud media, using sample data: $e');
+      print('Failed to load local media, using sample data: $e');
 
       // Fallback to sample data
       try {
         allMedia = _sampleMediaDataSource.getAllMedia();
-        media = List.from(allMedia);
 
         setState(() {
           isLoadingMedia = false;
-          errorMessage = 'Using offline data - Cloud API unavailable';
+          errorMessage = 'Using bundled sample data - Local folder unavailable';
+          _applyCurrentFilter();
         });
       } catch (fallbackError) {
         setState(() {
           isLoadingMedia = false;
-          errorMessage = 'Failed to load media data';
+          errorMessage = 'Failed to load local media data';
         });
       }
     }
@@ -145,10 +146,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _togglePlay(int index) async {
     // Check if device is connected before allowing media playback
-    if (!_bluetoothService.isConnected) {
-      _showDeviceRequiredDialog();
-      return;
-    }
+    // if (!_bluetoothService.isConnected) {
+    //   _showDeviceRequiredDialog();
+    //   return;
+    // }
 
     final selected = media[index];
     final wasPlaying = selected.isPlaying;
@@ -197,6 +198,47 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+  void _playNext() async {
+    if (media.isEmpty || activeMedia == null) return;
+    final currentIndex = media.indexWhere((m) => m.id == activeMedia!.id);
+    if (currentIndex == -1) return;
+    final nextIndex = (currentIndex + 1) % media.length;
+    await _playAtIndex(nextIndex);
+  }
+
+  void _playPrevious() async {
+    if (media.isEmpty || activeMedia == null) return;
+    final currentIndex = media.indexWhere((m) => m.id == activeMedia!.id);
+    if (currentIndex == -1) return;
+    final prevIndex = (currentIndex - 1 + media.length) % media.length;
+    await _playAtIndex(prevIndex);
+  }
+
+  Future<void> _playAtIndex(int index) async {
+    if (index < 0 || index >= media.length) return;
+    // Stop current media first
+    if (_mediaPlayerService.currentMedia != null) {
+      await _mediaPlayerService.stop();
+    }
+
+    final selected = media[index];
+    setState(() {
+      // Reset all
+      allMedia = allMedia.map((m) => m.copyWith(isPlaying: false)).toList();
+      // Mark selected
+      final selectedAllIndex = allMedia.indexWhere((m) => m.id == selected.id);
+      if (selectedAllIndex != -1) {
+        allMedia[selectedAllIndex] = allMedia[selectedAllIndex].copyWith(isPlaying: true);
+      }
+      _applyCurrentFilter();
+      activeMedia = selected;
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _mediaPlayerService.loadMedia(selected);
+    });
+  }
+
   /// Show dialog when device connection is required
   void _showDeviceRequiredDialog() {
     showDialog(
@@ -226,17 +268,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _applyCurrentFilter() {
     if (_currentFilter == null) {
-      // Show all content
+      // Show all content with movies first, then music, then others
       media = List.from(allMedia);
+      media.sort((a, b) {
+        int rank(MediaType t) {
+          if (t == MediaType.movie) return 0;
+          if (t == MediaType.music) return 1;
+          return 2; // any other types last
+        }
+        final r = rank(a.type).compareTo(rank(b.type));
+        if (r != 0) return r;
+        return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      });
     } else {
       // Filter by type
       media = allMedia.where((item) => item.type == _currentFilter).toList();
     }
   }
 
-  /// Refresh media data from cloud API
+  /// Refresh media data from local folder
   Future<void> _refreshMediaData() async {
-    _cloudMediaDataSource.clearCache();
     await _loadMediaData();
   }
 
@@ -430,7 +481,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void dispose() {
     _bluetoothService.removeListener(_onBluetoothStateChanged);
-    _cloudMediaDataSource.dispose();
     super.dispose();
   }
 
@@ -573,7 +623,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
               child:
                   activeMedia != null
-                      ? MediaPlayerSection(media: activeMedia!)
+                      ? MediaPlayerSection(media: activeMedia!, onNext: _playNext, onPrevious: _playPrevious)
                       : _buildNoDeviceOrMediaDisplay(),
             );
           },
@@ -584,7 +634,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
         allContent: () => _filterContent(null),
         movieContent: () => _filterContent(MediaType.movie),
         musicContent: () => _filterContent(MediaType.music),
-        dialogueContent: () => _filterContent(MediaType.dialogue),
         selectedFilter: _currentFilter,
       ),
       mediaContent: ListenableBuilder(
@@ -595,7 +644,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             return Stack(
               children: [
                 Positioned.fill(
-                  child: MediaPlayerSection(media: activeMedia!),
+                  child: MediaPlayerSection(media: activeMedia!, onNext: _playNext, onPrevious: _playPrevious),
                 ),
                 Positioned(
                   top: 5,

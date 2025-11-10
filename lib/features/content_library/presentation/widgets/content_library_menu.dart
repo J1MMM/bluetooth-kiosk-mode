@@ -6,14 +6,12 @@ class ContentLibraryMenu extends StatelessWidget {
   final VoidCallback allContent;
   final VoidCallback movieContent;
   final VoidCallback musicContent;
-  final VoidCallback dialogueContent;
   final MediaType? selectedFilter; // null means "All Content" is selected
 
   const ContentLibraryMenu({
     required this.allContent,
     required this.movieContent,
     required this.musicContent,
-    required this.dialogueContent,
     this.selectedFilter,
     super.key,
   });
@@ -43,13 +41,6 @@ class ContentLibraryMenu extends StatelessWidget {
             label: AppStrings.music,
             onPressed: musicContent,
             isSelected: selectedFilter == MediaType.music,
-          ),
-          const SizedBox(width: AppSizes.spaceS),
-          _buildFilterButton(
-            context: context,
-            label: AppStrings.dialogue,
-            onPressed: dialogueContent,
-            isSelected: selectedFilter == MediaType.dialogue,
           ),
         ],
       ),

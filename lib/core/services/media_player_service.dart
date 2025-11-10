@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 import '../../features/content_library/content_library.dart';
 
@@ -60,6 +63,8 @@ class MediaPlayerService extends ChangeNotifier {
   // Player instances
   AudioPlayer? _audioPlayer;
   VideoPlayerController? _videoController;
+  File? _downloadedVideoFile;
+  int _loadGeneration = 0;
 
   // State management
   MediaPlayerStateData _stateData = const MediaPlayerStateData(
@@ -97,6 +102,7 @@ class MediaPlayerService extends ChangeNotifier {
 
   /// Load and prepare media for playback
   Future<void> loadMedia(MediaModel media) async {
+    final int myGeneration = ++_loadGeneration;
     try {
       // Update state to loading
       _updateState(
@@ -110,16 +116,19 @@ class MediaPlayerService extends ChangeNotifier {
 
       // Stop and dispose previous media
       await _disposeCurrentPlayer();
+      _downloadedVideoFile = null;
 
       // Initialize new player based on media type
       if (media.type == MediaType.movie) {
-        await _initializeVideoPlayer(media);
+        await _initializeVideoPlayer(media, myGeneration);
       } else {
         await _initializeAudioPlayer(media);
       }
 
       // Update state to loaded
-      _updateState(_stateData.copyWith(state: MediaPlayerState.loaded));
+      if (myGeneration == _loadGeneration) {
+        _updateState(_stateData.copyWith(state: MediaPlayerState.loaded));
+      }
     } catch (e) {
       String errorMessage = 'Failed to load media';
 
@@ -312,29 +321,199 @@ class MediaPlayerService extends ChangeNotifier {
       }
     });
 
-    // Load the audio URL
-    await _audioPlayer!.setUrl(media.url);
+    // Load source: remote URL vs local file path
+    final uri = Uri.tryParse(media.url);
+    if (_isAssetPath(media.url)) {
+      final file = await _copyAssetToTemp(_normalizeAssetPath(media.url));
+      await _audioPlayer!.setFilePath(file.path);
+    } else if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) {
+      await _audioPlayer!.setUrl(media.url);
+    } else if (uri != null && uri.scheme == 'file') {
+      await _audioPlayer!.setFilePath(uri.toFilePath());
+    } else {
+      // Treat as plain filesystem path
+      await _audioPlayer!.setFilePath(media.url);
+    }
 
     // Set initial volume
     await _audioPlayer!.setVolume(_volume);
   }
 
   /// Initialize video player
-  Future<void> _initializeVideoPlayer(MediaModel media) async {
-    _videoController = VideoPlayerController.networkUrl(Uri.parse(media.url));
+  Future<void> _initializeVideoPlayer(MediaModel media, int generation) async {
+    try {
+      await _initializeNetworkVideoPlayer(media, generation);
+    } catch (error) {
+      if (_shouldAttemptFileFallback(error)) {
+        debugPrint(
+          'Falling back to local download for ${media.title} due to video stream error.',
+        );
+        await _initializeVideoPlayerFromFile(media, generation);
+      } else {
+        rethrow;
+      }
+    }
+  }
 
-    await _videoController!.initialize();
+  Future<void> _initializeNetworkVideoPlayer(MediaModel media, int generation) async {
+    final url = media.url;
+    final uri = Uri.tryParse(url);
+    final bool isRemote = uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
 
-    // Set up listener for position updates
-    _videoController!.addListener(_onVideoPlayerUpdate);
+    final VideoPlayerController controller;
+    if (_isAssetPath(url)) {
+      final file = await _copyAssetToTemp(_normalizeAssetPath(url));
+      controller = VideoPlayerController.file(
+        file,
+        videoPlayerOptions: VideoPlayerOptions(
+          allowBackgroundPlayback: false,
+          mixWithOthers: true,
+        ),
+      );
+    } else if (isRemote) {
+      controller = VideoPlayerController.networkUrl(
+        Uri.parse(url),
+        videoPlayerOptions: VideoPlayerOptions(
+          allowBackgroundPlayback: false,
+          mixWithOthers: true,
+        ),
+      );
+    } else if (uri != null && uri.scheme == 'file') {
+      controller = VideoPlayerController.file(
+        File(uri.toFilePath()),
+        videoPlayerOptions: VideoPlayerOptions(
+          allowBackgroundPlayback: false,
+          mixWithOthers: true,
+        ),
+      );
+    } else {
+      controller = VideoPlayerController.file(
+        File(url),
+        videoPlayerOptions: VideoPlayerOptions(
+          allowBackgroundPlayback: false,
+          mixWithOthers: true,
+        ),
+      );
+    }
 
-    // Get duration after initialization
-    _updateState(
-      _stateData.copyWith(duration: _videoController!.value.duration),
+    await controller.initialize();
+    await controller.setVolume(_volume);
+    if (generation == _loadGeneration) {
+      _attachVideoController(controller);
+    } else {
+      // Stale init; dispose controller
+      await controller.dispose();
+    }
+  }
+
+  Future<void> _initializeVideoPlayerFromFile(MediaModel media, int generation) async {
+    if (kIsWeb) {
+      throw PlatformException(
+        code: 'VideoError',
+        message: 'Offline fallback is not supported on web.',
+      );
+    }
+
+    _downloadedVideoFile = await _downloadMediaToTemp(media);
+    final controller = VideoPlayerController.file(
+      _downloadedVideoFile!,
+      videoPlayerOptions: VideoPlayerOptions(
+        allowBackgroundPlayback: false,
+        mixWithOthers: true,
+      ),
     );
 
-    // Set initial volume
-    await _videoController!.setVolume(_volume);
+    await controller.initialize();
+    await controller.setVolume(_volume);
+    if (generation == _loadGeneration) {
+      _attachVideoController(controller);
+    } else {
+      await controller.dispose();
+    }
+  }
+
+  void _attachVideoController(VideoPlayerController controller) {
+    _videoController = controller;
+    _videoController!.addListener(_onVideoPlayerUpdate);
+    final duration = _videoController!.value.duration;
+    if (duration != Duration.zero) {
+      _updateState(_stateData.copyWith(duration: duration));
+    }
+  }
+
+  Future<File> _downloadMediaToTemp(MediaModel media) async {
+    final uri = Uri.parse(media.url);
+    final client = http.Client();
+
+    try {
+      final request = http.Request('GET', uri);
+      final response = await client.send(request);
+
+      if (response.statusCode >= 400) {
+        throw HttpException(
+          'Failed to download media: HTTP ${response.statusCode}',
+          uri: uri,
+        );
+      }
+
+      final tempDir = await getTemporaryDirectory();
+      final sanitizedId = media.id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+      final filePath =
+          '${tempDir.path}/${sanitizedId}_${DateTime.now().millisecondsSinceEpoch}.mp4';
+      final file = File(filePath);
+      final sink = file.openWrite();
+      await response.stream.pipe(sink);
+      await sink.flush();
+      await sink.close();
+
+      return file;
+    } finally {
+      client.close();
+    }
+  }
+
+  bool _isAssetPath(String path) {
+    if (path.startsWith('asset://')) return true;
+    if (path.startsWith('assets/')) return true;
+    final uri = Uri.tryParse(path);
+    return uri != null && uri.scheme == 'asset';
+  }
+
+  String _normalizeAssetPath(String path) {
+    if (path.startsWith('asset://')) return path.replaceFirst('asset://', '');
+    if (path.startsWith('asset:')) return path.replaceFirst('asset:', '');
+    return path;
+  }
+
+  Future<File> _copyAssetToTemp(String assetPath) async {
+    final byteData = await rootBundle.load(assetPath);
+    final tempDir = await getTemporaryDirectory();
+    final fileName = assetPath.split('/').last;
+    final file = File('${tempDir.path}/$fileName');
+    await file.writeAsBytes(
+      byteData.buffer.asUint8List(byteData.offsetInBytes, byteData.lengthInBytes),
+      flush: true,
+    );
+    return file;
+  }
+
+  bool _shouldAttemptFileFallback(Object error) {
+    if (kIsWeb) return false;
+
+    if (error is PlatformException) {
+      final message = error.message?.toLowerCase() ?? '';
+      final details = error.details?.toString().toLowerCase() ?? '';
+      if (message.contains('source error') ||
+          details.contains('source error') ||
+          message.contains('exoplaybackexception') ||
+          details.contains('exoplaybackexception')) {
+        return true;
+      }
+    }
+
+    final errorString = error.toString().toLowerCase();
+    return errorString.contains('exoplaybackexception') &&
+        errorString.contains('source error');
   }
 
   /// Handle video player updates
@@ -379,6 +558,18 @@ class MediaPlayerService extends ChangeNotifier {
       await _videoController!.pause();
       await _videoController!.dispose();
       _videoController = null;
+    }
+
+    if (_downloadedVideoFile != null) {
+      try {
+        if (await _downloadedVideoFile!.exists()) {
+          await _downloadedVideoFile!.delete();
+        }
+      } catch (e) {
+        debugPrint('Failed to delete temp video file: $e');
+      } finally {
+        _downloadedVideoFile = null;
+      }
     }
   }
 

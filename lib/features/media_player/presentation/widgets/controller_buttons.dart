@@ -5,8 +5,10 @@ import 'package:video_player/video_player.dart';
 class PlayControls extends StatelessWidget {
   final AudioPlayer? audioPlayer;
   final VideoPlayerController? videoController;
+  final VoidCallback? onNext;
+  final VoidCallback? onPrevious;
 
-  const PlayControls({super.key, this.audioPlayer, this.videoController});
+  const PlayControls({super.key, this.audioPlayer, this.videoController, this.onNext, this.onPrevious});
 
   bool get isAudio => audioPlayer != null;
 
@@ -42,12 +44,15 @@ class PlayControls extends StatelessWidget {
         IconButton(
           iconSize: 26,
           icon: const Icon(Icons.skip_previous),
-          onPressed:
-              isAudio
-                  ? audioPlayer!.hasPrevious
-                      ? audioPlayer!.seekToPrevious
-                      : null
-                  : null,
+          onPressed: () {
+            if (onPrevious != null) {
+              onPrevious!();
+              return;
+            }
+            if (isAudio && audioPlayer!.hasPrevious) {
+              audioPlayer!.seekToPrevious();
+            }
+          },
         ),
 
         // ⏪ Rewind 10s
@@ -108,12 +113,15 @@ class PlayControls extends StatelessWidget {
         IconButton(
           iconSize: 26,
           icon: const Icon(Icons.skip_next),
-          onPressed:
-              isAudio
-                  ? audioPlayer!.hasNext
-                      ? audioPlayer!.seekToNext
-                      : null
-                  : null,
+          onPressed: () {
+            if (onNext != null) {
+              onNext!();
+              return;
+            }
+            if (isAudio && audioPlayer!.hasNext) {
+              audioPlayer!.seekToNext();
+            }
+          },
         ),
       ],
     );
