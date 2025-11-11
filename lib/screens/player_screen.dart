@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/core.dart';
 import '../core/services/demo_bluetooth_service.dart';
+import '../core/services/content_refresh_service.dart';
 import '../features/content_library/content_library.dart';
 import '../features/device_management/device_management.dart';
 import '../features/media_player/media_player.dart';
@@ -36,6 +37,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final _sampleMediaDataSource = SampleMediaDataSource(); // Fallback
   late MediaPlayerService _mediaPlayerService;
   late DemoBluetoothService _bluetoothService;
+  final _contentRefreshService = ContentRefreshService();
 
   @override
   void initState() {
@@ -45,11 +47,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     // Listen to Bluetooth service for status changes
     _bluetoothService.addListener(_onBluetoothStateChanged);
+    
+    // Listen to content refresh service for refresh notifications
+    _contentRefreshService.addListener(_onContentRefreshRequested);
 
     _loadMediaData();
 
     // Auto-scan for devices on app start with delay
     _initBluetoothOnStart();
+  }
+
+  /// Handle content refresh request
+  void _onContentRefreshRequested() {
+    debugPrint('Content refresh requested - reloading media data');
+    _refreshMediaData();
   }
 
   Future<void> _initBluetoothOnStart() async {
@@ -481,6 +492,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void dispose() {
     _bluetoothService.removeListener(_onBluetoothStateChanged);
+    _contentRefreshService.removeListener(_onContentRefreshRequested);
     super.dispose();
   }
 

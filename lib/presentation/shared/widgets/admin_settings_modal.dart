@@ -1,9 +1,57 @@
 import 'package:flutter/material.dart';
 import 'package:soundbar_kiosk_app/core/core.dart';
+import 'package:soundbar_kiosk_app/core/services/download_service.dart';
+import 'package:soundbar_kiosk_app/core/services/content_refresh_service.dart';
+import 'dart:convert';
+import 'dart:io';
+import 'package:http/http.dart' as http;
 
 enum DeviceConnectionStatus { connected, available, offline }
 enum StorageType { local, drive }
 enum FileType { audio, video, image, document }
+
+/// Model for cloud files from API
+class CloudFile {
+  final String id;
+  final String name;
+  final String mimeType;
+  final int size;
+  final String modifiedTime;
+  final String downloadLink;
+  final String streamLink;
+  final bool isMusic;
+
+  CloudFile({
+    required this.id,
+    required this.name,
+    required this.mimeType,
+    required this.size,
+    required this.modifiedTime,
+    required this.downloadLink,
+    required this.streamLink,
+    required this.isMusic,
+  });
+
+  factory CloudFile.fromJson(Map<String, dynamic> json, bool isMusic) {
+    return CloudFile(
+      id: json['id'] ?? '',
+      name: json['name'] ?? '',
+      mimeType: json['mimeType'] ?? '',
+      size: json['size'] ?? 0,
+      modifiedTime: json['modifiedTime'] ?? '',
+      downloadLink: json['downloadLink'] ?? '',
+      streamLink: json['streamLink'] ?? '',
+      isMusic: isMusic,
+    );
+  }
+
+  String get formattedSize {
+    if (size < 1024) return '$size B';
+    if (size < 1024 * 1024) return '${(size / 1024).toStringAsFixed(1)} KB';
+    if (size < 1024 * 1024 * 1024) return '${(size / (1024 * 1024)).toStringAsFixed(1)} MB';
+    return '${(size / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
+  }
+}
 
 /// Large modal popup for admin settings with PIN access
 class AdminSettingsModal extends StatefulWidget {
@@ -30,6 +78,19 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
   final String _adminPin =
       '1234'; // Mock PIN - in production this should be more secure
   final KioskService _kioskService = KioskService();
+  
+  // Content Library state
+  List<CloudFile> _cloudFiles = [];
+  bool _isLoadingContent = false;
+  Set<String> _downloadingFiles = {};
+  Map<String, double> _downloadProgress = {};
+  final DownloadService _downloadService = DownloadService.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    // Load content when PIN is verified
+  }
 
   @override
   void dispose() {
@@ -37,13 +98,280 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
     super.dispose();
   }
 
+  /// Load content from both APIs
+  Future<void> _loadContent() async {
+    if (_isLoadingContent) return;
+    
+    setState(() {
+      _isLoadingContent = true;
+    });
+
+    try {
+      final futures = await Future.wait([
+        _fetchMusicFiles(),
+        _fetchMovieFiles(),
+      ]);
+
+      final musicFiles = futures[0];
+      final movieFiles = futures[1];
+
+      setState(() {
+        _cloudFiles = [...musicFiles, ...movieFiles];
+        _isLoadingContent = false;
+      });
+    } catch (e) {
+      setState(() {
+        _isLoadingContent = false;
+      });
+      if (mounted) {
+        _getRootScaffoldMessenger()?.showSnackBar(
+          SnackBar(
+            content: Text('Error loading content: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Fetch music files from API
+  Future<List<CloudFile>> _fetchMusicFiles() async {
+    try {
+      final response = await http.get(
+        Uri.parse('https://getmusicfiles-7jtctrjmbq-uc.a.run.app'),
+      );
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        if (data['success'] == true && data['files'] != null) {
+          return (data['files'] as List)
+              .map((file) => CloudFile.fromJson(file, true))
+              .toList();
+        }
+      }
+      return [];
+    } catch (e) {
+      print('Error fetching music files: $e');
+      return [];
+    }
+  }
+
+  /// Fetch movie files from API
+  Future<List<CloudFile>> _fetchMovieFiles() async {
+    try {
+      final response = await http.get(
+        Uri.parse('https://getmoviefiles-7jtctrjmbq-uc.a.run.app'),
+      );
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        if (data['success'] == true && data['files'] != null) {
+          return (data['files'] as List)
+              .map((file) => CloudFile.fromJson(file, false))
+              .toList();
+        }
+      }
+      return [];
+    } catch (e) {
+      print('Error fetching movie files: $e');
+      return [];
+    }
+  }
+
+  /// Download a file
+  Future<void> _downloadFile(CloudFile file) async {
+    if (_downloadingFiles.contains(file.id)) return;
+
+    setState(() {
+      _downloadingFiles.add(file.id);
+      _downloadProgress[file.id] = 0.0;
+    });
+
+    try {
+      // Use streamLink instead of downloadLink - streamLink works without authentication
+      final localPath = await _downloadService.downloadFile(
+        fileId: file.id,
+        fileName: file.name,
+        downloadUrl: file.streamLink,
+        onProgress: (downloaded, total) {
+          if (mounted) {
+            setState(() {
+              _downloadProgress[file.id] = total > 0 ? downloaded / total : 0.0;
+            });
+          }
+        },
+      );
+
+      if (mounted) {
+        setState(() {
+          _downloadingFiles.remove(file.id);
+          _downloadProgress.remove(file.id);
+        });
+
+        if (localPath != null) {
+          // Verify file actually exists and has content
+          final downloadedFile = File(localPath);
+          if (await downloadedFile.exists()) {
+            final fileSize = await downloadedFile.length();
+            _getRootScaffoldMessenger()?.showSnackBar(
+              SnackBar(
+                content: Text('${file.name} downloaded successfully (${_formatFileSize(fileSize)})'),
+                backgroundColor: Colors.green,
+                duration: const Duration(seconds: 3),
+              ),
+            );
+            
+            // Refresh the content library to show the newly downloaded file
+            _refreshContentLibrary();
+          } else {
+            _getRootScaffoldMessenger()?.showSnackBar(
+              SnackBar(
+                content: Text('Download completed but file not found: ${file.name}'),
+                backgroundColor: Colors.orange,
+              ),
+            );
+          }
+        } else {
+          _getRootScaffoldMessenger()?.showSnackBar(
+            SnackBar(
+              content: Text('Failed to download ${file.name}'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _downloadingFiles.remove(file.id);
+          _downloadProgress.remove(file.id);
+        });
+        _getRootScaffoldMessenger()?.showSnackBar(
+          SnackBar(
+            content: Text('Error downloading ${file.name}: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Check if file is downloaded
+  Future<bool> _isFileDownloaded(CloudFile file) async {
+    return await _downloadService.isFileDownloaded(file.id, file.name);
+  }
+
+  /// Refresh the content library in the main app
+  void _refreshContentLibrary() {
+    // Notify the content refresh service to trigger a refresh
+    ContentRefreshService().refresh();
+  }
+
+  /// Get root ScaffoldMessenger to show SnackBars above modals
+  ScaffoldMessengerState? _getRootScaffoldMessenger() {
+    try {
+      // Try to find the root ScaffoldMessenger by traversing up the context tree
+      BuildContext? rootContext = context;
+      
+      // Find the root navigator
+      final rootNavigator = Navigator.of(context, rootNavigator: true);
+      rootContext = rootNavigator.context;
+      
+      // Try to get ScaffoldMessenger from root context
+      final messenger = ScaffoldMessenger.maybeOf(rootContext);
+      if (messenger != null) return messenger;
+      
+      // Fallback: try to find ScaffoldMessenger from current context
+      return ScaffoldMessenger.maybeOf(context);
+    } catch (e) {
+      debugPrint('Error getting root ScaffoldMessenger: $e');
+      // Fallback to current context
+      return ScaffoldMessenger.maybeOf(context);
+    }
+  }
+
+  /// Delete a downloaded file locally
+  Future<void> _deleteDownloadedFile(CloudFile file) async {
+    // Show confirmation dialog using root navigator to appear above the modal
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      useRootNavigator: true,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: const Text('Delete Downloaded File'),
+          content: Text(
+            'Are you sure you want to delete "${file.name}" from your device?\n\n'
+            'This will remove the local file, but you can download it again from the cloud.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context, rootNavigator: true).pop(false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(context, rootNavigator: true).pop(true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      final deleted = await _downloadService.deleteDownloadedFile(file.id, file.name);
+      
+      if (mounted) {
+        if (deleted) {
+          // Refresh the UI to update download status
+          setState(() {});
+          
+          // Refresh content library to remove the file from the list
+          _refreshContentLibrary();
+          
+          _getRootScaffoldMessenger()?.showSnackBar(
+            SnackBar(
+              content: Text('${file.name} deleted from device'),
+              backgroundColor: Colors.orange,
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        } else {
+          _getRootScaffoldMessenger()?.showSnackBar(
+            SnackBar(
+              content: Text('Failed to delete ${file.name}'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        _getRootScaffoldMessenger()?.showSnackBar(
+          SnackBar(
+            content: Text('Error deleting file: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
   void _verifyPin() {
     if (_pinController.text == _adminPin) {
       setState(() {
         _isPinVerified = true;
       });
+      // Load content when PIN is verified
+      _loadContent();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
+      _getRootScaffoldMessenger()?.showSnackBar(
         const SnackBar(
           content: Text('Invalid PIN. Please try again.'),
           backgroundColor: Colors.red,
@@ -347,7 +675,7 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                             final success = await _kioskService.enableKioskMode();
                             if (success) {
                               setState(() {});
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              _getRootScaffoldMessenger()?.showSnackBar(
                                 const SnackBar(
                                   content: Text('Kiosk mode enabled'),
                                   backgroundColor: Colors.green,
@@ -361,7 +689,7 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                             final success = await _kioskService.disableKioskMode();
                             if (success) {
                               setState(() {});
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              _getRootScaffoldMessenger()?.showSnackBar(
                                 const SnackBar(
                                   content: Text('Kiosk mode disabled'),
                                   backgroundColor: Colors.orange,
@@ -385,7 +713,7 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                       child: OutlinedButton(
                         onPressed: () async {
                           await _kioskService.configureKioskExperience();
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          _getRootScaffoldMessenger()?.showSnackBar(
                             const SnackBar(
                               content: Text('Kiosk experience configured'),
                             ),
@@ -401,7 +729,7 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                         onPressed: () async {
                           await _kioskService.emergencyExit();
                           setState(() {});
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          _getRootScaffoldMessenger()?.showSnackBar(
                             const SnackBar(
                               content: Text('Emergency exit completed'),
                               backgroundColor: Colors.red,
@@ -494,7 +822,7 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                     child: OutlinedButton(
                       onPressed: () async {
                         await _kioskService.configureKioskExperience();
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        _getRootScaffoldMessenger()?.showSnackBar(
                           const SnackBar(
                             content: Text('Kiosk experience configured'),
                           ),
@@ -509,7 +837,7 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                       onPressed: () async {
                         await _kioskService.emergencyExit();
                         setState(() {});
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        _getRootScaffoldMessenger()?.showSnackBar(
                           const SnackBar(
                             content: Text('Emergency exit completed'),
                             backgroundColor: Colors.red,
@@ -805,6 +1133,7 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
   void _addNewDevice() {
     showDialog(
       context: context,
+      useRootNavigator: true,
       builder: (BuildContext context) {
         return AlertDialog(
           title: const Text('Add New Device'),
@@ -813,13 +1142,13 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () => Navigator.of(context, rootNavigator: true).pop(),
               child: const Text('Cancel'),
             ),
             ElevatedButton(
               onPressed: () {
-                Navigator.of(context).pop();
-                ScaffoldMessenger.of(context).showSnackBar(
+                Navigator.of(context, rootNavigator: true).pop();
+                _getRootScaffoldMessenger()?.showSnackBar(
                   const SnackBar(
                     content: Text('Device discovery started'),
                     backgroundColor: AppColors.info,
@@ -841,6 +1170,7 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
   void _configureDevice(String deviceName) {
     showDialog(
       context: context,
+      useRootNavigator: true,
       builder: (BuildContext context) {
         return AlertDialog(
           title: Text('Configure $deviceName'),
@@ -859,13 +1189,13 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () => Navigator.of(context, rootNavigator: true).pop(),
               child: const Text('Cancel'),
             ),
             ElevatedButton(
               onPressed: () {
-                Navigator.of(context).pop();
-                ScaffoldMessenger.of(context).showSnackBar(
+                Navigator.of(context, rootNavigator: true).pop();
+                _getRootScaffoldMessenger()?.showSnackBar(
                   SnackBar(
                     content: Text('Opening configuration for $deviceName'),
                     backgroundColor: AppColors.success,
@@ -919,51 +1249,20 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                   children: [
                     Icon(Icons.library_music, color: AppColors.primary, size: isMobile ? 24 : 28),
                     SizedBox(width: isMobile ? 8 : 12),
-                    Text(
-                      'Content Library',
-                      style: TextStyle(
-                        fontSize: isMobile ? 18 : 20,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
                     Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: _syncGoogleDrive,
-                        icon: Icon(Icons.cloud_sync, size: isMobile ? 16 : 18),
-                        label: Text('Sync Drive', style: TextStyle(fontSize: isMobile ? 12 : 14)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: AppColors.textPrimary,
-                          side: BorderSide(color: AppColors.lightGrey),
-                          padding: EdgeInsets.symmetric(
-                            horizontal: isMobile ? 12 : 16,
-                            vertical: isMobile ? 8 : 8,
-                          ),
+                      child: Text(
+                        'Content Library',
+                        style: TextStyle(
+                          fontSize: isMobile ? 18 : 20,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: _uploadLocalFile,
-                        icon: Icon(Icons.upload, size: isMobile ? 16 : 18),
-                        label: Text('Upload Local', style: TextStyle(fontSize: isMobile ? 12 : 14)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: AppColors.textPrimary,
-                          side: BorderSide(color: AppColors.lightGrey),
-                          padding: EdgeInsets.symmetric(
-                            horizontal: isMobile ? 12 : 16,
-                            vertical: isMobile ? 8 : 8,
-                          ),
-                        ),
-                      ),
+                    IconButton(
+                      onPressed: _loadContent,
+                      icon: Icon(Icons.refresh, size: isMobile ? 20 : 24),
+                      color: AppColors.primary,
                     ),
                   ],
                 ),
@@ -981,40 +1280,17 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                   ),
                 ),
                 const Spacer(),
-                ElevatedButton.icon(
-                  onPressed: _syncGoogleDrive,
-                  icon: const Icon(Icons.cloud_sync, size: 18),
-                  label: const Text('Sync Drive'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: AppColors.textPrimary,
-                    side: BorderSide(color: AppColors.lightGrey),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                ElevatedButton.icon(
-                  onPressed: _uploadLocalFile,
-                  icon: const Icon(Icons.upload, size: 18),
-                  label: const Text('Upload Local'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: AppColors.textPrimary,
-                    side: BorderSide(color: AppColors.lightGrey),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                  ),
+                IconButton(
+                  onPressed: _loadContent,
+                  icon: const Icon(Icons.refresh, size: 24),
+                  color: AppColors.primary,
+                  tooltip: 'Refresh',
                 ),
               ],
             ),
             SizedBox(height: isMobile ? 20 : 24),
             Text(
-              'Manage your media files and sync with Google Drive.',
+              'Browse and download content from Google Drive.',
               style: TextStyle(
                 fontSize: isMobile ? 14 : 16,
                 color: AppColors.textSecondary,
@@ -1022,8 +1298,6 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
             ),
             SizedBox(height: isMobile ? 20 : 24),
             _buildFileList(),
-            SizedBox(height: isMobile ? 20 : 24),
-            _buildAddNewContentSection(),
           ],
         ),
       ),
@@ -1031,449 +1305,458 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
   }
 
   Widget _buildFileList() {
-    return Column(
-      children: [
-        _buildFileItem(
-          fileName: 'Action Movie Clips.mp4',
-          fileSize: '245 MB',
-          uploadDate: '2025-09-15',
-          storageType: StorageType.local,
-          fileType: FileType.video,
+    if (_isLoadingContent) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32.0),
+          child: CircularProgressIndicator(),
         ),
-        const SizedBox(height: 16),
-        _buildFileItem(
-          fileName: 'Classical Music Mix.wav',
-          fileSize: '180 MB',
-          uploadDate: '2025-09-14',
-          storageType: StorageType.drive,
-          fileType: FileType.audio,
+      );
+    }
+
+    if (_cloudFiles.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.cloud_off,
+                size: 48,
+                color: AppColors.textSecondary.withOpacity(0.5),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'No content available',
+                style: TextStyle(
+                  fontSize: 16,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: _loadContent,
+                child: const Text('Refresh'),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 16),
-        _buildFileItem(
-          fileName: 'Podcast Samples.mp3',
-          fileSize: '95 MB',
-          uploadDate: '2025-09-13',
-          storageType: StorageType.local,
-          fileType: FileType.audio,
-        ),
-      ],
+      );
+    }
+
+    return ListView.separated(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: _cloudFiles.length,
+      separatorBuilder: (context, index) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        return _buildFileItem(_cloudFiles[index]);
+      },
     );
   }
 
-  Widget _buildFileItem({
-    required String fileName,
-    required String fileSize,
-    required String uploadDate,
-    required StorageType storageType,
-    required FileType fileType,
-  }) {
+  Widget _buildFileItem(CloudFile file) {
     final screenSize = MediaQuery.of(context).size;
     final isMobile = screenSize.width < 600;
+    final isDownloading = _downloadingFiles.contains(file.id);
+    final progress = _downloadProgress[file.id] ?? 0.0;
 
-    return Container(
-      padding: EdgeInsets.all(isMobile ? 12 : 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.lightGrey),
-      ),
-      child: isMobile ? Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return FutureBuilder<bool>(
+      future: _isFileDownloaded(file),
+      builder: (context, snapshot) {
+        final isDownloaded = snapshot.data ?? false;
+
+        return Container(
+          padding: EdgeInsets.all(isMobile ? 12 : 16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isDownloaded ? Colors.green.withOpacity(0.3) : AppColors.lightGrey,
+            ),
+          ),
+          child: isMobile ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  // File type icon
+                  Container(
+                    width: isMobile ? 32 : 40,
+                    height: isMobile ? 32 : 40,
+                    decoration: BoxDecoration(
+                      color: file.isMusic 
+                          ? Colors.purple.withOpacity(0.1)
+                          : Colors.blue.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(
+                      file.isMusic ? Icons.music_note : Icons.video_library,
+                      color: file.isMusic ? Colors.purple : Colors.blue,
+                      size: isMobile ? 16 : 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  // File info
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          file.name,
+                          style: TextStyle(
+                            fontSize: isMobile ? 14 : 16,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${file.formattedSize} • ${_formatDate(file.modifiedTime)}',
+                          style: TextStyle(
+                            fontSize: isMobile ? 12 : 14,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  // Download status badge
+                  if (isDownloaded)
+                    Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isMobile ? 8 : 12,
+                        vertical: isMobile ? 4 : 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.green.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.green),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.check_circle,
+                            size: isMobile ? 12 : 14,
+                            color: Colors.green,
+                          ),
+                          SizedBox(width: isMobile ? 4 : 6),
+                          Text(
+                            'Downloaded',
+                            style: TextStyle(
+                              fontSize: isMobile ? 10 : 12,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.green,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+              // Download progress
+              if (isDownloading) ...[
+                const SizedBox(height: 8),
+                LinearProgressIndicator(
+                  value: progress,
+                  backgroundColor: AppColors.lightGrey,
+                  valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${(progress * 100).toStringAsFixed(0)}%',
+                  style: TextStyle(
+                    fontSize: isMobile ? 10 : 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              // Action buttons
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (!isDownloaded && !isDownloading)
+                    IconButton(
+                      onPressed: () => _downloadFile(file),
+                      icon: Icon(Icons.download, size: isMobile ? 18 : 20),
+                      color: AppColors.primary,
+                      padding: EdgeInsets.all(isMobile ? 4 : 8),
+                      constraints: BoxConstraints(
+                        minWidth: isMobile ? 32 : 40,
+                        minHeight: isMobile ? 32 : 40,
+                      ),
+                    ),
+                  if (isDownloaded && !isDownloading)
+                    IconButton(
+                      onPressed: () => _deleteDownloadedFile(file),
+                      icon: Icon(Icons.delete_outline, size: isMobile ? 18 : 20),
+                      color: Colors.red,
+                      padding: EdgeInsets.all(isMobile ? 4 : 8),
+                      constraints: BoxConstraints(
+                        minWidth: isMobile ? 32 : 40,
+                        minHeight: isMobile ? 32 : 40,
+                      ),
+                      tooltip: 'Delete local file',
+                    ),
+                  if (isDownloading)
+                    IconButton(
+                      onPressed: null,
+                      icon: SizedBox(
+                        width: isMobile ? 18 : 20,
+                        height: isMobile ? 18 : 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+                        ),
+                      ),
+                      padding: EdgeInsets.all(isMobile ? 4 : 8),
+                      constraints: BoxConstraints(
+                        minWidth: isMobile ? 32 : 40,
+                        minHeight: isMobile ? 32 : 40,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ) : Row(
             children: [
               // File type icon
               Container(
-                width: isMobile ? 32 : 40,
-                height: isMobile ? 32 : 40,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
-                  color: storageType == StorageType.drive 
-                      ? Colors.blue.withOpacity(0.1)
-                      : AppColors.lightGrey.withOpacity(0.3),
+                  color: file.isMusic 
+                      ? Colors.purple.withOpacity(0.1)
+                      : Colors.blue.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(
-                  storageType == StorageType.drive 
-                      ? Icons.cloud_upload
-                      : Icons.storage,
-                  color: storageType == StorageType.drive 
-                      ? Colors.blue
-                      : AppColors.mediumGrey,
-                  size: isMobile ? 16 : 20,
+                  file.isMusic ? Icons.music_note : Icons.video_library,
+                  color: file.isMusic ? Colors.purple : Colors.blue,
+                  size: 20,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 16),
               // File info
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      fileName,
-                      style: TextStyle(
-                        fontSize: isMobile ? 14 : 16,
+                      file.name,
+                      style: const TextStyle(
+                        fontSize: 16,
                         fontWeight: FontWeight.w600,
                         color: AppColors.textPrimary,
                       ),
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '$fileSize • Uploaded $uploadDate',
-                      style: TextStyle(
-                        fontSize: isMobile ? 12 : 14,
+                      '${file.formattedSize} • ${_formatDate(file.modifiedTime)}',
+                      style: const TextStyle(
+                        fontSize: 14,
                         color: AppColors.textSecondary,
                       ),
                     ),
+                    // Download progress
+                    if (isDownloading) ...[
+                      const SizedBox(height: 4),
+                      LinearProgressIndicator(
+                        value: progress,
+                        backgroundColor: AppColors.lightGrey,
+                        valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+                      ),
+                    ],
                   ],
                 ),
               ),
-              // Storage type badge
-              Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: isMobile ? 8 : 12, 
-                  vertical: isMobile ? 4 : 6
-                ),
-                decoration: BoxDecoration(
-                  color: storageType == StorageType.drive 
-                      ? AppColors.textPrimary
-                      : AppColors.lightGrey,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Text(
-                  storageType == StorageType.drive ? 'Drive' : 'Local',
-                  style: TextStyle(
-                    fontSize: isMobile ? 10 : 12,
-                    fontWeight: FontWeight.w500,
-                    color: storageType == StorageType.drive 
-                        ? Colors.white
-                        : AppColors.textPrimary,
+              // Download status badge
+              if (isDownloaded)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.green.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.green),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: const [
+                      Icon(
+                        Icons.check_circle,
+                        size: 14,
+                        color: Colors.green,
+                      ),
+                      SizedBox(width: 6),
+                      Text(
+                        'Downloaded',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.green,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
+              const SizedBox(width: 12),
+              // Action buttons
+              if (!isDownloaded && !isDownloading)
+                IconButton(
+                  onPressed: () => _downloadFile(file),
+                  icon: const Icon(Icons.download, size: 20),
+                  color: AppColors.primary,
+                  tooltip: 'Download',
+                ),
+              if (isDownloaded && !isDownloading)
+                IconButton(
+                  onPressed: () => _deleteDownloadedFile(file),
+                  icon: const Icon(Icons.delete_outline, size: 20),
+                  color: Colors.red,
+                  tooltip: 'Delete local file',
+                ),
+              if (isDownloading)
+                SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+                  ),
+                ),
             ],
           ),
-          const SizedBox(height: 12),
-          // Action buttons
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              IconButton(
-                onPressed: () => _downloadFile(fileName),
-                icon: Icon(Icons.download, size: isMobile ? 18 : 20),
-                color: AppColors.textSecondary,
-                padding: EdgeInsets.all(isMobile ? 4 : 8),
-                constraints: BoxConstraints(
-                  minWidth: isMobile ? 32 : 40,
-                  minHeight: isMobile ? 32 : 40,
-                ),
-              ),
-              IconButton(
-                onPressed: () => _deleteFile(fileName),
-                icon: Icon(Icons.delete, size: isMobile ? 18 : 20),
-                color: AppColors.error,
-                padding: EdgeInsets.all(isMobile ? 4 : 8),
-                constraints: BoxConstraints(
-                  minWidth: isMobile ? 32 : 40,
-                  minHeight: isMobile ? 32 : 40,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ) : Row(
-        children: [
-          // File type icon
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: storageType == StorageType.drive 
-                  ? Colors.blue.withOpacity(0.1)
-                  : AppColors.lightGrey.withOpacity(0.3),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(
-              storageType == StorageType.drive 
-                  ? Icons.cloud_upload
-                  : Icons.storage,
-              color: storageType == StorageType.drive 
-                  ? Colors.blue
-                  : AppColors.mediumGrey,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 16),
-          // File info
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  fileName,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '$fileSize • Uploaded $uploadDate',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // Storage type badge
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: storageType == StorageType.drive 
-                  ? AppColors.textPrimary
-                  : AppColors.lightGrey,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Text(
-              storageType == StorageType.drive ? 'Drive' : 'Local',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: storageType == StorageType.drive 
-                    ? Colors.white
-                    : AppColors.textPrimary,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          // Action buttons
-          IconButton(
-            onPressed: () => _downloadFile(fileName),
-            icon: const Icon(Icons.download, size: 20),
-            color: AppColors.textSecondary,
-          ),
-          IconButton(
-            onPressed: () => _deleteFile(fileName),
-            icon: const Icon(Icons.delete, size: 20),
-            color: AppColors.error,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAddNewContentSection() {
-    final screenSize = MediaQuery.of(context).size;
-    final isMobile = screenSize.width < 600;
-
-    return Container(
-      padding: EdgeInsets.all(isMobile ? 16 : 24),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.lightGrey),
-      ),
-      child: Column(
-        children: [
-          Icon(
-            Icons.add_circle_outline,
-            size: isMobile ? 40 : 48,
-            color: AppColors.primary.withOpacity(0.7),
-          ),
-          SizedBox(height: isMobile ? 12 : 16),
-          Text(
-            'Add New Content',
-            style: TextStyle(
-              fontSize: isMobile ? 16 : 18,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          SizedBox(height: isMobile ? 6 : 8),
-          Text(
-            'Upload from local storage or sync from Google Drive',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: isMobile ? 12 : 14,
-              color: AppColors.textSecondary,
-            ),
-          ),
-          SizedBox(height: isMobile ? 20 : 24),
-          isMobile ? Column(
-            children: [
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: _uploadFile,
-                  icon: Icon(Icons.upload, size: isMobile ? 16 : 18),
-                  label: Text('Upload File', style: TextStyle(fontSize: isMobile ? 14 : 16)),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: AppColors.textPrimary,
-                    side: BorderSide(color: AppColors.lightGrey),
-                    padding: EdgeInsets.symmetric(vertical: isMobile ? 10 : 12),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: _importFromDrive,
-                  icon: Icon(Icons.cloud_upload, size: isMobile ? 16 : 18),
-                  label: Text('From Drive', style: TextStyle(fontSize: isMobile ? 14 : 16)),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.textPrimary,
-                    foregroundColor: Colors.white,
-                    padding: EdgeInsets.symmetric(vertical: isMobile ? 10 : 12),
-                  ),
-                ),
-              ),
-            ],
-          ) : Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: _uploadFile,
-                  icon: const Icon(Icons.upload, size: 18),
-                  label: const Text('Upload File'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: AppColors.textPrimary,
-                    side: BorderSide(color: AppColors.lightGrey),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: _importFromDrive,
-                  icon: const Icon(Icons.cloud_upload, size: 18),
-                  label: const Text('From Drive'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.textPrimary,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _syncGoogleDrive() {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('Sync Google Drive'),
-          content: const Text(
-            'This will synchronize your Google Drive files with the content library.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Syncing with Google Drive...'),
-                    backgroundColor: AppColors.info,
-                  ),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Sync'),
-            ),
-          ],
         );
       },
     );
   }
 
-  void _uploadLocalFile() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Opening file picker...'),
-        backgroundColor: AppColors.info,
-      ),
-    );
+  String _formatDate(String dateString) {
+    try {
+      final date = DateTime.parse(dateString);
+      return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    } catch (e) {
+      return dateString;
+    }
   }
 
-  void _downloadFile(String fileName) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Downloading $fileName...'),
-        backgroundColor: AppColors.success,
-      ),
-    );
+  String _formatFileSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    if (bytes < 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
   }
 
-  void _deleteFile(String fileName) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('Delete File'),
-          content: Text('Are you sure you want to delete "$fileName"?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('$fileName deleted'),
-                    backgroundColor: AppColors.error,
-                  ),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.error,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Delete'),
-            ),
-          ],
-        );
-      },
-    );
-  }
+  // Widget _buildAddNewContentSection() {
+  //   final screenSize = MediaQuery.of(context).size;
+  //   final isMobile = screenSize.width < 600;
 
-  void _uploadFile() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Opening file upload dialog...'),
-        backgroundColor: AppColors.info,
-      ),
-    );
-  }
+  //   return Container(
+  //     padding: EdgeInsets.all(isMobile ? 16 : 24),
+  //     decoration: BoxDecoration(
+  //       color: Colors.white,
+  //       borderRadius: BorderRadius.circular(12),
+  //       border: Border.all(color: AppColors.lightGrey),
+  //     ),
+  //     child: Column(
+  //       children: [
+  //         Icon(
+  //           Icons.add_circle_outline,
+  //           size: isMobile ? 40 : 48,
+  //           color: AppColors.primary.withOpacity(0.7),
+  //         ),
+  //         SizedBox(height: isMobile ? 12 : 16),
+  //         Text(
+  //           'Add New Content',
+  //           style: TextStyle(
+  //             fontSize: isMobile ? 16 : 18,
+  //             fontWeight: FontWeight.bold,
+  //             color: AppColors.textPrimary,
+  //           ),
+  //         ),
+  //         SizedBox(height: isMobile ? 6 : 8),
+  //         Text(
+  //           'Upload from local storage or sync from Google Drive',
+  //           textAlign: TextAlign.center,
+  //           style: TextStyle(
+  //             fontSize: isMobile ? 12 : 14,
+  //             color: AppColors.textSecondary,
+  //           ),
+  //         ),
+  //         SizedBox(height: isMobile ? 20 : 24),
+  //         isMobile ? Column(
+  //           children: [
+  //             SizedBox(
+  //               width: double.infinity,
+  //               child: ElevatedButton.icon(
+  //                 onPressed: _uploadFile,
+  //                 icon: Icon(Icons.upload, size: isMobile ? 16 : 18),
+  //                 label: Text('Upload File', style: TextStyle(fontSize: isMobile ? 14 : 16)),
+  //                 style: ElevatedButton.styleFrom(
+  //                   backgroundColor: Colors.white,
+  //                   foregroundColor: AppColors.textPrimary,
+  //                   side: BorderSide(color: AppColors.lightGrey),
+  //                   padding: EdgeInsets.symmetric(vertical: isMobile ? 10 : 12),
+  //                 ),
+  //               ),
+  //             ),
+  //             const SizedBox(height: 12),
+  //             SizedBox(
+  //               width: double.infinity,
+  //               child: ElevatedButton.icon(
+  //                 onPressed: _importFromDrive,
+  //                 icon: Icon(Icons.cloud_upload, size: isMobile ? 16 : 18),
+  //                 label: Text('From Drive', style: TextStyle(fontSize: isMobile ? 14 : 16)),
+  //                 style: ElevatedButton.styleFrom(
+  //                   backgroundColor: AppColors.textPrimary,
+  //                   foregroundColor: Colors.white,
+  //                   padding: EdgeInsets.symmetric(vertical: isMobile ? 10 : 12),
+  //                 ),
+  //               ),
+  //             ),
+  //           ],
+  //         ) : Row(
+  //           children: [
+  //             Expanded(
+  //               child: ElevatedButton.icon(
+  //                 onPressed: _uploadFile,
+  //                 icon: const Icon(Icons.upload, size: 18),
+  //                 label: const Text('Upload File'),
+  //                 style: ElevatedButton.styleFrom(
+  //                   backgroundColor: Colors.white,
+  //                   foregroundColor: AppColors.textPrimary,
+  //                   side: BorderSide(color: AppColors.lightGrey),
+  //                   padding: const EdgeInsets.symmetric(vertical: 12),
+  //                 ),
+  //               ),
+  //             ),
+  //             const SizedBox(width: 16),
+  //             Expanded(
+  //               child: ElevatedButton.icon(
+  //                 onPressed: _importFromDrive,
+  //                 icon: const Icon(Icons.cloud_upload, size: 18),
+  //                 label: const Text('From Drive'),
+  //                 style: ElevatedButton.styleFrom(
+  //                   backgroundColor: AppColors.textPrimary,
+  //                   foregroundColor: Colors.white,
+  //                   padding: const EdgeInsets.symmetric(vertical: 12),
+  //                 ),
+  //               ),
+  //             ),
+  //           ],
+  //         ),
+  //       ],
+  //     ),
+  //   );
+  // }
 
-  void _importFromDrive() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Opening Google Drive file picker...'),
-        backgroundColor: AppColors.info,
-      ),
-    );
-  }
 
 //  System information section
   Widget _buildSystemInformationSection() {
@@ -1818,7 +2101,7 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
 
 
   void _refreshSystemInfo() {
-    ScaffoldMessenger.of(context).showSnackBar(
+    _getRootScaffoldMessenger()?.showSnackBar(
       const SnackBar(
         content: Text('Refreshing system information...'),
         backgroundColor: AppColors.info,
@@ -1862,6 +2145,7 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
   Future<bool> _showKioskModeConfirmation() async {
     return await showDialog<bool>(
           context: context,
+          useRootNavigator: true,
           builder: (BuildContext context) {
             return AlertDialog(
               title: const Text('Enable Kiosk Mode'),
@@ -1871,11 +2155,11 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.of(context).pop(false),
+                  onPressed: () => Navigator.of(context, rootNavigator: true).pop(false),
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
-                  onPressed: () => Navigator.of(context).pop(true),
+                  onPressed: () => Navigator.of(context, rootNavigator: true).pop(true),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
@@ -1892,6 +2176,7 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
   Future<bool> _showDisableConfirmation() async {
     return await showDialog<bool>(
           context: context,
+          useRootNavigator: true,
           builder: (BuildContext context) {
             return AlertDialog(
               title: const Text('Disable Kiosk Mode'),
@@ -1900,11 +2185,11 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.of(context).pop(false),
+                  onPressed: () => Navigator.of(context, rootNavigator: true).pop(false),
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
-                  onPressed: () => Navigator.of(context).pop(true),
+                  onPressed: () => Navigator.of(context, rootNavigator: true).pop(true),
                   child: const Text('Disable'),
                 ),
               ],

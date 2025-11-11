@@ -7,6 +7,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 import '../../features/content_library/content_library.dart';
+import 'download_service.dart';
 
 /// Enum representing different media player states
 enum MediaPlayerState { idle, loading, loaded, playing, paused, stopped, error }
@@ -118,11 +119,37 @@ class MediaPlayerService extends ChangeNotifier {
       await _disposeCurrentPlayer();
       _downloadedVideoFile = null;
 
+      // Check if file is downloaded locally and use local path if available
+      MediaModel mediaToLoad = media;
+      try {
+        final downloadService = DownloadService.instance;
+        // Extract filename from URL or use media ID
+        final fileName = _extractFileNameFromUrl(media.url) ?? '${media.id}.mp4';
+        final localPath = await downloadService.getLocalFilePath(media.id, fileName);
+        
+        if (localPath != null && await File(localPath).exists()) {
+          debugPrint('Using local file for playback: $localPath');
+          // Create a new MediaModel with local file path
+          mediaToLoad = MediaModel(
+            id: media.id,
+            title: media.title,
+            description: media.description,
+            duration: media.duration,
+            type: media.type,
+            url: localPath, // Use local file path
+            isPlaying: media.isPlaying,
+          );
+        }
+      } catch (e) {
+        debugPrint('Error checking for local file, using remote URL: $e');
+        // Continue with remote URL if local file check fails
+      }
+
       // Initialize new player based on media type
-      if (media.type == MediaType.movie) {
-        await _initializeVideoPlayer(media, myGeneration);
+      if (mediaToLoad.type == MediaType.movie) {
+        await _initializeVideoPlayer(mediaToLoad, myGeneration);
       } else {
-        await _initializeAudioPlayer(media);
+        await _initializeAudioPlayer(mediaToLoad);
       }
 
       // Update state to loaded
@@ -359,10 +386,24 @@ class MediaPlayerService extends ChangeNotifier {
     final url = media.url;
     final uri = Uri.tryParse(url);
     final bool isRemote = uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
+    final bool isLocalFile = _isLocalFilePath(url);
 
     final VideoPlayerController controller;
     if (_isAssetPath(url)) {
       final file = await _copyAssetToTemp(_normalizeAssetPath(url));
+      controller = VideoPlayerController.file(
+        file,
+        videoPlayerOptions: VideoPlayerOptions(
+          allowBackgroundPlayback: false,
+          mixWithOthers: true,
+        ),
+      );
+    } else if (isLocalFile) {
+      // Handle local file paths (e.g., /storage/emulated/0/...)
+      final file = File(url);
+      if (!await file.exists()) {
+        throw Exception('Local file does not exist: $url');
+      }
       controller = VideoPlayerController.file(
         file,
         videoPlayerOptions: VideoPlayerOptions(
@@ -387,6 +428,7 @@ class MediaPlayerService extends ChangeNotifier {
         ),
       );
     } else {
+      // Fallback: treat as file path
       controller = VideoPlayerController.file(
         File(url),
         videoPlayerOptions: VideoPlayerOptions(
@@ -483,6 +525,31 @@ class MediaPlayerService extends ChangeNotifier {
     if (path.startsWith('asset://')) return path.replaceFirst('asset://', '');
     if (path.startsWith('asset:')) return path.replaceFirst('asset:', '');
     return path;
+  }
+
+  /// Check if the URL is a local file path
+  bool _isLocalFilePath(String path) {
+    if (path.isEmpty) return false;
+    // Check for absolute paths (Unix/Linux/Android)
+    if (path.startsWith('/')) return true;
+    // Check for Windows paths (C:\ or \\)
+    if (path.length >= 2 && path[1] == ':') return true;
+    if (path.startsWith('\\\\')) return true;
+    return false;
+  }
+
+  /// Extract filename from URL
+  String? _extractFileNameFromUrl(String url) {
+    try {
+      final uri = Uri.parse(url);
+      final pathSegments = uri.pathSegments;
+      if (pathSegments.isNotEmpty) {
+        return pathSegments.last;
+      }
+      return null;
+    } catch (e) {
+      return null;
+    }
   }
 
   Future<File> _copyAssetToTemp(String assetPath) async {
