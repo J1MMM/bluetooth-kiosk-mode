@@ -169,12 +169,47 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // }
 
     final selected = media[index];
-    final wasPlaying = selected.isPlaying;
+    final currentMediaInService = _mediaPlayerService.currentMedia;
+    final serviceState = _mediaPlayerService.stateData;
+    final isCurrentMedia = currentMediaInService?.id == selected.id;
+    final isServicePlaying = serviceState.isPlaying;
+    final isServicePaused = serviceState.state == MediaPlayerState.paused;
 
-    debugPrint('Toggle play for ${selected.title}, wasPlaying: $wasPlaying');
+    debugPrint('Toggle play for ${selected.title}, isCurrentMedia: $isCurrentMedia, isServicePlaying: $isServicePlaying, isServicePaused: $isServicePaused');
 
-    // Always stop current media first to ensure proper state termination
-    if (_mediaPlayerService.currentMedia != null) {
+    // If this is the current media and it's playing, pause it
+    if (isCurrentMedia && isServicePlaying) {
+      debugPrint('Pausing current media: ${selected.title}');
+      await _mediaPlayerService.pause();
+      setState(() {
+        // Update all media items to reflect paused state
+        allMedia = allMedia.map((m) => 
+          m.id == selected.id ? m.copyWith(isPlaying: false) : m
+        ).toList();
+        _applyCurrentFilter();
+        // Keep activeMedia so it can be resumed
+      });
+      return;
+    }
+
+    // If this is the current media and it's paused, resume playback
+    if (isCurrentMedia && isServicePaused) {
+      debugPrint('Resuming paused media: ${selected.title}');
+      await _mediaPlayerService.play();
+      setState(() {
+        // Update all media items to reflect playing state
+        allMedia = allMedia.map((m) => 
+          m.id == selected.id ? m.copyWith(isPlaying: true) : m
+        ).toList();
+        _applyCurrentFilter();
+        activeMedia = selected;
+      });
+      return;
+    }
+
+    // If this is a different media or no media is loaded, stop current and load new
+    if (currentMediaInService != null && !isCurrentMedia) {
+      debugPrint('Stopping current media and loading new: ${selected.title}');
       await _mediaPlayerService.stop();
     }
 
@@ -185,32 +220,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
       // Update the filtered media list to reflect changes
       _applyCurrentFilter();
 
-      if (!wasPlaying) {
-        // Find and update the selected media to playing
-        final selectedIndex = allMedia.indexWhere((m) => m.id == selected.id);
-        if (selectedIndex != -1) {
-          allMedia[selectedIndex] = allMedia[selectedIndex].copyWith(
-            isPlaying: true,
-          );
+      // Find and update the selected media to playing
+      final selectedIndex = allMedia.indexWhere((m) => m.id == selected.id);
+      if (selectedIndex != -1) {
+        allMedia[selectedIndex] = allMedia[selectedIndex].copyWith(
+          isPlaying: true,
+        );
 
-          // Update the filtered media list
-          _applyCurrentFilter();
+        // Update the filtered media list
+        _applyCurrentFilter();
 
-          // Set active media
-          activeMedia = allMedia[selectedIndex];
-        }
-      } else {
-        // Media was playing, now stopped
-        activeMedia = null;
+        // Set active media
+        activeMedia = allMedia[selectedIndex];
       }
     });
 
-    // Load new media in the service if we're starting playback
-    if (!wasPlaying && activeMedia != null) {
+    // Load new media in the service
+    if (activeMedia != null) {
       debugPrint('Loading media: ${activeMedia!.title}');
       // Defer media loading to after build completes to avoid setState during build
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         await _mediaPlayerService.loadMedia(activeMedia!);
+        // Auto-play after loading
+        await _mediaPlayerService.play();
       });
     }
   }

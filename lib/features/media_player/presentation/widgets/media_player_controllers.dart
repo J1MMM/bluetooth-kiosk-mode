@@ -284,15 +284,30 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
 
   /// Build play controls
   Widget _buildPlayControls(MediaPlayerStateData stateData) {
+    // Use service state for consistent reactive updates
+    final isPlaying = stateData.isPlaying;
+    
     if (stateData.isVideo) {
       final videoController = _mediaPlayerService.videoController;
       return videoController != null
-          ? PlayControls(videoController: videoController, onNext: widget.onNext, onPrevious: widget.onPrevious)
+          ? PlayControls(
+              videoController: videoController,
+              onNext: widget.onNext,
+              onPrevious: widget.onPrevious,
+              mediaPlayerService: _mediaPlayerService,
+              isPlaying: isPlaying, // Use service state
+            )
           : const SizedBox.shrink();
     } else {
       final audioPlayer = _mediaPlayerService.audioPlayer;
       return audioPlayer != null
-          ? PlayControls(audioPlayer: audioPlayer, onNext: widget.onNext, onPrevious: widget.onPrevious)
+          ? PlayControls(
+              audioPlayer: audioPlayer,
+              onNext: widget.onNext,
+              onPrevious: widget.onPrevious,
+              mediaPlayerService: _mediaPlayerService,
+              isPlaying: isPlaying, // Use service state
+            )
           : const SizedBox.shrink();
     }
   }
