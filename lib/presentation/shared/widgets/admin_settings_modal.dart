@@ -57,16 +57,18 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.of(context).size;
     final isTablet = screenSize.width > 600;
+    final isMobile = screenSize.width < 600;
+    final isSmallMobile = screenSize.width < 400;
 
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: EdgeInsets.all(isTablet ? 40 : 20),
+      insetPadding: EdgeInsets.all(isTablet ? 40 : (isSmallMobile ? 8 : 16)),
       child: Container(
         width: double.infinity,
-        height: screenSize.height * (isTablet ? 0.8 : 0.9),
+        height: screenSize.height * (isTablet ? 0.8 : (isSmallMobile ? 0.95 : 0.9)),
         decoration: BoxDecoration(
           color: AppColors.background,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(isMobile ? 12 : 16),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withOpacity(0.3),
@@ -79,38 +81,43 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
           children: [
             // Header
             Container(
-              padding: const EdgeInsets.all(24),
-              decoration: const BoxDecoration(
+              padding: EdgeInsets.all(isMobile ? 16 : 24),
+              decoration: BoxDecoration(
                 color: AppColors.primary,
                 borderRadius: BorderRadius.only(
-                  topLeft: Radius.circular(16),
-                  topRight: Radius.circular(16),
+                  topLeft: Radius.circular(isMobile ? 12 : 16),
+                  topRight: Radius.circular(isMobile ? 12 : 16),
                 ),
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.admin_panel_settings,
                     color: Colors.white,
-                    size: 28,
+                    size: isMobile ? 24 : 28,
                   ),
-                  const SizedBox(width: 12),
-                  const Expanded(
+                  SizedBox(width: isMobile ? 8 : 12),
+                  Expanded(
                     child: Text(
                       'Admin Settings',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 24,
+                        fontSize: isMobile ? 20 : 24,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                   ),
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.close,
                       color: Colors.white,
-                      size: 28,
+                      size: isMobile ? 24 : 28,
+                    ),
+                    padding: EdgeInsets.all(isMobile ? 4 : 8),
+                    constraints: BoxConstraints(
+                      minWidth: isMobile ? 32 : 40,
+                      minHeight: isMobile ? 32 : 40,
                     ),
                   ),
                 ],
@@ -128,60 +135,101 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
   }
 
   Widget _buildPinEntry() {
+    final screenSize = MediaQuery.of(context).size;
+    final isMobile = screenSize.width < 600;
+    final isSmallMobile = screenSize.width < 400;
+
     return Padding(
-      padding: const EdgeInsets.all(32),
+      padding: EdgeInsets.all(isMobile ? 24 : 32),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.lock, size: 80, color: AppColors.primary.withOpacity(0.7)),
-          const SizedBox(height: 32),
-          const Text(
+          Icon(
+            Icons.lock, 
+            size: isMobile ? 60 : 80, 
+            color: AppColors.primary.withOpacity(0.7)
+          ),
+          SizedBox(height: isMobile ? 24 : 32),
+          Text(
             'Enter Admin PIN',
             style: TextStyle(
-              fontSize: 24,
+              fontSize: isMobile ? 20 : 24,
               fontWeight: FontWeight.bold,
               color: AppColors.textPrimary,
             ),
           ),
-          const SizedBox(height: 16),
-          const Text(
+          SizedBox(height: isMobile ? 12 : 16),
+          Text(
             'Please enter the admin PIN to access settings',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 16, color: AppColors.textSecondary),
+            style: TextStyle(
+              fontSize: isMobile ? 14 : 16, 
+              color: AppColors.textSecondary
+            ),
           ),
-          const SizedBox(height: 32),
+          SizedBox(height: isMobile ? 24 : 32),
           SizedBox(
-            width: 200,
+            width: isSmallMobile ? screenSize.width * 0.6 : (isMobile ? 180 : 200),
             child: TextField(
               controller: _pinController,
               obscureText: true,
               textAlign: TextAlign.center,
               keyboardType: TextInputType.number,
               maxLength: 4,
-              style: const TextStyle(
-                fontSize: 24,
+              style: TextStyle(
+                fontSize: isMobile ? 20 : 24,
                 fontWeight: FontWeight.bold,
-                letterSpacing: 8,
+                letterSpacing: isMobile ? 6 : 8,
               ),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 counterText: '',
-                border: OutlineInputBorder(),
-                focusedBorder: OutlineInputBorder(
+                border: const OutlineInputBorder(),
+                focusedBorder: const OutlineInputBorder(
                   borderSide: BorderSide(color: AppColors.primary, width: 2),
                 ),
                 hintText: '••••',
-                hintStyle: TextStyle(letterSpacing: 8),
+                hintStyle: TextStyle(letterSpacing: isMobile ? 6 : 8),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: isMobile ? 12 : 16,
+                  vertical: isMobile ? 12 : 16,
+                ),
               ),
               onSubmitted: (_) => _verifyPin(),
             ),
           ),
-          const SizedBox(height: 32),
-          Row(
+          SizedBox(height: isMobile ? 24 : 32),
+          isMobile ? Column(
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: _verifyPin,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 12,
+                    ),
+                  ),
+                  child: Text('Verify', style: TextStyle(fontSize: isMobile ? 16 : 18)),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text('Cancel', style: TextStyle(fontSize: isMobile ? 16 : 18)),
+                ),
+              ),
+            ],
+          ) : Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Cancel', style: TextStyle(fontSize: 18)),
+                child: Text('Cancel', style: TextStyle(fontSize: isMobile ? 16 : 18)),
               ),
               const SizedBox(width: 16),
               ElevatedButton(
@@ -194,7 +242,7 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                     vertical: 12,
                   ),
                 ),
-                child: const Text('Verify', style: TextStyle(fontSize: 18)),
+                child: Text('Verify', style: TextStyle(fontSize: isMobile ? 16 : 18)),
               ),
             ],
           ),
@@ -204,18 +252,21 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
   }
 
   Widget _buildSettingsContent() {
+    final screenSize = MediaQuery.of(context).size;
+    final isMobile = screenSize.width < 600;
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isMobile ? 16 : 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildKioskModeSection(),
-          const SizedBox(height: 32),
+          SizedBox(height: isMobile ? 24 : 32),
           // Placeholder for future settings sections
           _buildDeviceManagementSection(),
-          const SizedBox(height: 32),
+          SizedBox(height: isMobile ? 24 : 32),
           _buildContentLibrarySection(),
-          const SizedBox(height: 32),
+          SizedBox(height: isMobile ? 24 : 32),
           _buildSystemInformationSection(),
         ],
       ),
@@ -223,34 +274,151 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
   }
 
   Widget _buildKioskModeSection() {
+    final screenSize = MediaQuery.of(context).size;
+    final isMobile = screenSize.width < 600;
+
     return Card(
       elevation: 4,
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(isMobile ? 16 : 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Icon(Icons.fullscreen, color: AppColors.primary, size: 28),
-                const SizedBox(width: 12),
-                const Text(
+                Icon(Icons.fullscreen, color: AppColors.primary, size: isMobile ? 24 : 28),
+                SizedBox(width: isMobile ? 8 : 12),
+                Text(
                   'Kiosk Mode',
                   style: TextStyle(
-                    fontSize: 20,
+                    fontSize: isMobile ? 18 : 20,
                     fontWeight: FontWeight.bold,
                     color: AppColors.textPrimary,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            const Text(
+            SizedBox(height: isMobile ? 12 : 16),
+            Text(
               'Kiosk mode prevents users from leaving the application and provides a locked-down experience ideal for public demonstrations.',
-              style: TextStyle(fontSize: 16, color: AppColors.textSecondary),
+              style: TextStyle(
+                fontSize: isMobile ? 14 : 16, 
+                color: AppColors.textSecondary
+              ),
             ),
-            const SizedBox(height: 24),
-            Row(
+            SizedBox(height: isMobile ? 20 : 24),
+            isMobile ? Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Status: ${_kioskService.isKioskModeEnabled ? "Enabled" : "Disabled"}',
+                            style: TextStyle(
+                              fontSize: isMobile ? 14 : 16,
+                              fontWeight: FontWeight.w500,
+                              color: _kioskService.isKioskModeEnabled
+                                  ? Colors.green
+                                  : Colors.orange,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _kioskService.isKioskModeEnabled
+                                ? 'The app is currently in kiosk mode'
+                                : 'Kiosk mode is currently disabled',
+                            style: TextStyle(
+                              fontSize: isMobile ? 12 : 14,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: _kioskService.isKioskModeEnabled,
+                      onChanged: (bool value) async {
+                        if (value) {
+                          final confirmed = await _showKioskModeConfirmation();
+                          if (confirmed) {
+                            final success = await _kioskService.enableKioskMode();
+                            if (success) {
+                              setState(() {});
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Kiosk mode enabled'),
+                                  backgroundColor: Colors.green,
+                                ),
+                              );
+                            }
+                          }
+                        } else {
+                          final confirmed = await _showDisableConfirmation();
+                          if (confirmed) {
+                            final success = await _kioskService.disableKioskMode();
+                            if (success) {
+                              setState(() {});
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Kiosk mode disabled'),
+                                  backgroundColor: Colors.orange,
+                                ),
+                              );
+                            }
+                          }
+                        }
+                      },
+                      activeColor: AppColors.primary,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                const Divider(),
+                const SizedBox(height: 16),
+                Column(
+                  children: [
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton(
+                        onPressed: () async {
+                          await _kioskService.configureKioskExperience();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Kiosk experience configured'),
+                            ),
+                          );
+                        },
+                        child: Text('Configure Experience', style: TextStyle(fontSize: isMobile ? 14 : 16)),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () async {
+                          await _kioskService.emergencyExit();
+                          setState(() {});
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Emergency exit completed'),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.red,
+                          foregroundColor: Colors.white,
+                        ),
+                        child: Text('Emergency Exit', style: TextStyle(fontSize: isMobile ? 14 : 16)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ) : Row(
               children: [
                 Expanded(
                   child: Column(
@@ -261,10 +429,9 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w500,
-                          color:
-                              _kioskService.isKioskModeEnabled
-                                  ? Colors.green
-                                  : Colors.orange,
+                          color: _kioskService.isKioskModeEnabled
+                              ? Colors.green
+                              : Colors.orange,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -317,46 +484,48 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            const Divider(),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () async {
-                      await _kioskService.configureKioskExperience();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Kiosk experience configured'),
-                        ),
-                      );
-                    },
-                    child: const Text('Configure Experience'),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () async {
-                      await _kioskService.emergencyExit();
-                      setState(() {});
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Emergency exit completed'),
-                          backgroundColor: Colors.red,
-                        ),
-                      );
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red,
-                      foregroundColor: Colors.white,
+            if (!isMobile) ...[
+              const SizedBox(height: 16),
+              const Divider(),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () async {
+                        await _kioskService.configureKioskExperience();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Kiosk experience configured'),
+                          ),
+                        );
+                      },
+                      child: const Text('Configure Experience'),
                     ),
-                    child: const Text('Emergency Exit'),
                   ),
-                ),
-              ],
-            ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () async {
+                        await _kioskService.emergencyExit();
+                        setState(() {});
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Emergency exit completed'),
+                            backgroundColor: Colors.red,
+                          ),
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red,
+                        foregroundColor: Colors.white,
+                      ),
+                      child: const Text('Emergency Exit'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -365,19 +534,57 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
   
   //  Device management section
   Widget _buildDeviceManagementSection() {
+    final screenSize = MediaQuery.of(context).size;
+    final isMobile = screenSize.width < 600;
+
     return Card(
       elevation: 4,
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(isMobile ? 16 : 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            isMobile ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.devices, color: AppColors.primary, size: isMobile ? 24 : 28),
+                    SizedBox(width: isMobile ? 8 : 12),
+                    Text(
+                      "Device Management",
+                      style: TextStyle(
+                        fontSize: isMobile ? 18 : 20,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _addNewDevice,
+                    icon: Icon(Icons.add, size: isMobile ? 16 : 18),
+                    label: Text('Add Device', style: TextStyle(fontSize: isMobile ? 14 : 16)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isMobile ? 12 : 16,
+                        vertical: isMobile ? 8 : 8,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ) : Row(
               children: [
                 Icon(Icons.devices, color: AppColors.primary, size: 28),
                 const SizedBox(width: 12),
                 const Text(
-              "Device Management",
+                  "Device Management",
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
@@ -400,15 +607,15 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                 ),
               ],
             ),
-            const SizedBox(height: 24),
-            const Text(
+            SizedBox(height: isMobile ? 20 : 24),
+            Text(
               'Manage connected audio devices and their configurations.',
               style: TextStyle(
-                fontSize: 16,
+                fontSize: isMobile ? 14 : 16,
                 color: AppColors.textSecondary,
               ),
             ),
-            const SizedBox(height: 24),
+            SizedBox(height: isMobile ? 20 : 24),
             _buildDeviceList(),
           ],
         ),
@@ -451,14 +658,81 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
     required DeviceConnectionStatus status,
     required bool isActive,
   }) {
+    final screenSize = MediaQuery.of(context).size;
+    final isMobile = screenSize.width < 600;
+
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(isMobile ? 12 : 16),
       decoration: BoxDecoration(
         border: Border.all(color: AppColors.lightGrey),
         borderRadius: BorderRadius.circular(12),
         color: AppColors.cardBackground,
       ),
-      child: Row(
+      child: isMobile ? Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              // Status indicator
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: status == DeviceConnectionStatus.connected
+                      ? AppColors.success
+                      : AppColors.mediumGrey,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 12),
+              // Device info
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      deviceName,
+                      style: TextStyle(
+                        fontSize: isMobile ? 14 : 16,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _getStatusText(status, isActive),
+                      style: TextStyle(
+                        fontSize: isMobile ? 12 : 14,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // Configure button
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: () => _configureDevice(deviceName),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: EdgeInsets.symmetric(
+                  horizontal: isMobile ? 12 : 16,
+                  vertical: isMobile ? 8 : 8,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              child: Text('Configure', style: TextStyle(fontSize: isMobile ? 14 : 16)),
+            ),
+          ),
+        ],
+      ) : Row(
         children: [
           // Status indicator
           Container(
@@ -479,7 +753,7 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
               children: [
                 Text(
                   deviceName,
-              style: const TextStyle(
+                  style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
                     color: AppColors.textPrimary,
@@ -628,25 +902,84 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
 
   //  Content library section
   Widget _buildContentLibrarySection() {
+    final screenSize = MediaQuery.of(context).size;
+    final isMobile = screenSize.width < 600;
+
     return Card(
       elevation: 4,
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(isMobile ? 16 : 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            isMobile ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.library_music, color: AppColors.primary, size: isMobile ? 24 : 28),
+                    SizedBox(width: isMobile ? 8 : 12),
+                    Text(
+                      'Content Library',
+                      style: TextStyle(
+                        fontSize: isMobile ? 18 : 20,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: _syncGoogleDrive,
+                        icon: Icon(Icons.cloud_sync, size: isMobile ? 16 : 18),
+                        label: Text('Sync Drive', style: TextStyle(fontSize: isMobile ? 12 : 14)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: AppColors.textPrimary,
+                          side: BorderSide(color: AppColors.lightGrey),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isMobile ? 12 : 16,
+                            vertical: isMobile ? 8 : 8,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: _uploadLocalFile,
+                        icon: Icon(Icons.upload, size: isMobile ? 16 : 18),
+                        label: Text('Upload Local', style: TextStyle(fontSize: isMobile ? 12 : 14)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: AppColors.textPrimary,
+                          side: BorderSide(color: AppColors.lightGrey),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isMobile ? 12 : 16,
+                            vertical: isMobile ? 8 : 8,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ) : Row(
               children: [
                 Icon(Icons.library_music, color: AppColors.primary, size: 28),
                 const SizedBox(width: 12),
                 const Text(
                   'Content Library',
                   style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
                 const Spacer(),
                 ElevatedButton.icon(
                   onPressed: _syncGoogleDrive,
@@ -679,17 +1012,17 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                 ),
               ],
             ),
-            const SizedBox(height: 24),
-            const Text(
+            SizedBox(height: isMobile ? 20 : 24),
+            Text(
               'Manage your media files and sync with Google Drive.',
               style: TextStyle(
-                fontSize: 16,
+                fontSize: isMobile ? 14 : 16,
                 color: AppColors.textSecondary,
               ),
             ),
-            const SizedBox(height: 24),
+            SizedBox(height: isMobile ? 20 : 24),
             _buildFileList(),
-            const SizedBox(height: 24),
+            SizedBox(height: isMobile ? 20 : 24),
             _buildAddNewContentSection(),
           ],
         ),
@@ -734,14 +1067,122 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
     required StorageType storageType,
     required FileType fileType,
   }) {
+    final screenSize = MediaQuery.of(context).size;
+    final isMobile = screenSize.width < 600;
+
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(isMobile ? 12 : 16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.lightGrey),
       ),
-      child: Row(
+      child: isMobile ? Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              // File type icon
+              Container(
+                width: isMobile ? 32 : 40,
+                height: isMobile ? 32 : 40,
+                decoration: BoxDecoration(
+                  color: storageType == StorageType.drive 
+                      ? Colors.blue.withOpacity(0.1)
+                      : AppColors.lightGrey.withOpacity(0.3),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  storageType == StorageType.drive 
+                      ? Icons.cloud_upload
+                      : Icons.storage,
+                  color: storageType == StorageType.drive 
+                      ? Colors.blue
+                      : AppColors.mediumGrey,
+                  size: isMobile ? 16 : 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              // File info
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      fileName,
+                      style: TextStyle(
+                        fontSize: isMobile ? 14 : 16,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '$fileSize • Uploaded $uploadDate',
+                      style: TextStyle(
+                        fontSize: isMobile ? 12 : 14,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // Storage type badge
+              Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: isMobile ? 8 : 12, 
+                  vertical: isMobile ? 4 : 6
+                ),
+                decoration: BoxDecoration(
+                  color: storageType == StorageType.drive 
+                      ? AppColors.textPrimary
+                      : AppColors.lightGrey,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Text(
+                  storageType == StorageType.drive ? 'Drive' : 'Local',
+                  style: TextStyle(
+                    fontSize: isMobile ? 10 : 12,
+                    fontWeight: FontWeight.w500,
+                    color: storageType == StorageType.drive 
+                        ? Colors.white
+                        : AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // Action buttons
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              IconButton(
+                onPressed: () => _downloadFile(fileName),
+                icon: Icon(Icons.download, size: isMobile ? 18 : 20),
+                color: AppColors.textSecondary,
+                padding: EdgeInsets.all(isMobile ? 4 : 8),
+                constraints: BoxConstraints(
+                  minWidth: isMobile ? 32 : 40,
+                  minHeight: isMobile ? 32 : 40,
+                ),
+              ),
+              IconButton(
+                onPressed: () => _deleteFile(fileName),
+                icon: Icon(Icons.delete, size: isMobile ? 18 : 20),
+                color: AppColors.error,
+                padding: EdgeInsets.all(isMobile ? 4 : 8),
+                constraints: BoxConstraints(
+                  minWidth: isMobile ? 32 : 40,
+                  minHeight: isMobile ? 32 : 40,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ) : Row(
         children: [
           // File type icon
           Container(
@@ -826,8 +1267,11 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
   }
 
   Widget _buildAddNewContentSection() {
+    final screenSize = MediaQuery.of(context).size;
+    final isMobile = screenSize.width < 600;
+
     return Container(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isMobile ? 16 : 24),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -837,29 +1281,60 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
         children: [
           Icon(
             Icons.add_circle_outline,
-            size: 48,
+            size: isMobile ? 40 : 48,
             color: AppColors.primary.withOpacity(0.7),
           ),
-          const SizedBox(height: 16),
-          const Text(
+          SizedBox(height: isMobile ? 12 : 16),
+          Text(
             'Add New Content',
             style: TextStyle(
-              fontSize: 18,
+              fontSize: isMobile ? 16 : 18,
               fontWeight: FontWeight.bold,
               color: AppColors.textPrimary,
             ),
           ),
-          const SizedBox(height: 8),
-          const Text(
+          SizedBox(height: isMobile ? 6 : 8),
+          Text(
             'Upload from local storage or sync from Google Drive',
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 14,
+              fontSize: isMobile ? 12 : 14,
               color: AppColors.textSecondary,
             ),
           ),
-          const SizedBox(height: 24),
-          Row(
+          SizedBox(height: isMobile ? 20 : 24),
+          isMobile ? Column(
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _uploadFile,
+                  icon: Icon(Icons.upload, size: isMobile ? 16 : 18),
+                  label: Text('Upload File', style: TextStyle(fontSize: isMobile ? 14 : 16)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppColors.textPrimary,
+                    side: BorderSide(color: AppColors.lightGrey),
+                    padding: EdgeInsets.symmetric(vertical: isMobile ? 10 : 12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _importFromDrive,
+                  icon: Icon(Icons.cloud_upload, size: isMobile ? 16 : 18),
+                  label: Text('From Drive', style: TextStyle(fontSize: isMobile ? 14 : 16)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.textPrimary,
+                    foregroundColor: Colors.white,
+                    padding: EdgeInsets.symmetric(vertical: isMobile ? 10 : 12),
+                  ),
+                ),
+              ),
+            ],
+          ) : Row(
             children: [
               Expanded(
                 child: ElevatedButton.icon(
@@ -1021,20 +1496,20 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                     color: AppColors.textPrimary,
                   ),
                 ),
-                const Spacer(),
-                ElevatedButton.icon(
-                  onPressed: _refreshSystemInfo,
-                  icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('Refresh'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                  ),
-                ),
+                // const Spacer(),
+                // ElevatedButton.icon(
+                //   onPressed: _refreshSystemInfo,
+                //   icon: const Icon(Icons.refresh, size: 18),
+                //   label: const Text('Refresh'),
+                //   style: ElevatedButton.styleFrom(
+                //     backgroundColor: AppColors.primary,
+                //     foregroundColor: Colors.white,
+                //     padding: const EdgeInsets.symmetric(
+                //       horizontal: 16,
+                //       vertical: 8,
+                //     ),
+                //   ),
+                // ),
               ],
             ),
             const SizedBox(height: 24),
@@ -1058,6 +1533,9 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
   }
 
   Widget _buildSystemOverview() {
+    final screenSize = MediaQuery.of(context).size;
+    final isMobile = screenSize.width < 600;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -1096,8 +1574,11 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
   }
 
   Widget _buildDeviceSpecs() {
+    final screenSize = MediaQuery.of(context).size;
+    final isMobile = screenSize.width < 600;
+
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(isMobile ? 12 : 16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -1108,19 +1589,19 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
         children: [
           Row(
             children: [
-              Icon(Icons.memory, color: AppColors.primary, size: 20),
-              const SizedBox(width: 8),
-              const Text(
+              Icon(Icons.memory, color: AppColors.primary, size: isMobile ? 18 : 20),
+              SizedBox(width: isMobile ? 6 : 8),
+              Text(
                 'Device Specifications',
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: isMobile ? 14 : 16,
                   fontWeight: FontWeight.bold,
                   color: AppColors.textPrimary,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          SizedBox(height: isMobile ? 12 : 16),
           _buildSpecItem('Device Model', 'Sony BRAVIA Kiosk Terminal'),
           _buildSpecItem('Processor', 'Snapdragon 8 Gen 2'),
           _buildSpecItem('RAM', '8 GB'),
@@ -1133,8 +1614,11 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
   }
 
   Widget _buildNetworkInfo() {
+    final screenSize = MediaQuery.of(context).size;
+    final isMobile = screenSize.width < 600;
+
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(isMobile ? 12 : 16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -1143,7 +1627,58 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          isMobile ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.wifi, color: AppColors.primary, size: isMobile ? 18 : 20),
+                  SizedBox(width: isMobile ? 6 : 8),
+                  Text(
+                    'Network Status',
+                    style: TextStyle(
+                      fontSize: isMobile ? 14 : 16,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: isMobile ? 6 : 8, 
+                  vertical: isMobile ? 3 : 4
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.success.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: isMobile ? 6 : 8,
+                      height: isMobile ? 6 : 8,
+                      decoration: const BoxDecoration(
+                        color: AppColors.success,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    SizedBox(width: isMobile ? 3 : 4),
+                    Text(
+                      'Connected',
+                      style: TextStyle(
+                        fontSize: isMobile ? 10 : 12,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.success,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ) : Row(
             children: [
               Icon(Icons.wifi, color: AppColors.primary, size: 20),
               const SizedBox(width: 8),
@@ -1187,7 +1722,7 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          SizedBox(height: isMobile ? 12 : 16),
           _buildSpecItem('Wi-Fi Network', 'Sony_Showroom_WiFi'),
           _buildSpecItem('Signal Strength', 'Excellent (-45 dBm)'),
           _buildSpecItem('IP Address', '192.168.1.105'),
@@ -1200,13 +1735,16 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
 
 
   Widget _buildInfoItem(String label, String value) {
+    final screenSize = MediaQuery.of(context).size;
+    final isMobile = screenSize.width < 600;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(
-            fontSize: 12,
+          style: TextStyle(
+            fontSize: isMobile ? 10 : 12,
             color: AppColors.textSecondary,
             fontWeight: FontWeight.w500,
           ),
@@ -1214,8 +1752,8 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
         const SizedBox(height: 4),
         Text(
           value,
-          style: const TextStyle(
-            fontSize: 14,
+          style: TextStyle(
+            fontSize: isMobile ? 12 : 14,
             color: AppColors.textPrimary,
             fontWeight: FontWeight.w600,
           ),
@@ -1225,16 +1763,39 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
   }
 
   Widget _buildSpecItem(String label, String value) {
+    final screenSize = MediaQuery.of(context).size;
+    final isMobile = screenSize.width < 600;
+
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
+      padding: EdgeInsets.symmetric(vertical: isMobile ? 6 : 8),
+      child: isMobile ? Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: isMobile ? 12 : 14,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: isMobile ? 12 : 14,
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ) : Row(
         children: [
           Expanded(
             flex: 2,
             child: Text(
               label,
-              style: const TextStyle(
-                fontSize: 14,
+              style: TextStyle(
+                fontSize: isMobile ? 12 : 14,
                 color: AppColors.textSecondary,
               ),
             ),
@@ -1243,8 +1804,8 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
             flex: 3,
             child: Text(
               value,
-              style: const TextStyle(
-                fontSize: 14,
+              style: TextStyle(
+                fontSize: isMobile ? 12 : 14,
                 color: AppColors.textPrimary,
                 fontWeight: FontWeight.w500,
               ),
