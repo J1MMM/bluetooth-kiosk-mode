@@ -9,16 +9,31 @@ import '../../domain/entities/media_entity.dart';
 /// Scans a specific local folder for audio/video files and returns MediaModel list.
 class LocalMediaDataSource {
   /// Default folder to scan on Android external storage
-  static const String defaultAndroidFolder = '/storage/emulated/0/SoundBarMedia';
+  static const String defaultAndroidFolder =
+      '/storage/emulated/0/SoundBarMedia';
 
   /// Supported file extensions by type
-  static const List<String> _audioExt = ['.mp3', '.m4a', '.aac', '.wav', '.flac', '.ogg'];
-  static const List<String> _videoExt = ['.mp4', '.mkv', '.webm', '.mov', '.avi'];
+  static const List<String> _audioExt = [
+    '.mp3',
+    '.m4a',
+    '.aac',
+    '.wav',
+    '.flac',
+    '.ogg',
+  ];
+  static const List<String> _videoExt = [
+    '.mp4',
+    '.mkv',
+    '.webm',
+    '.mov',
+    '.avi',
+  ];
 
   /// Ensure we have the right permissions for reading local media.
   Future<bool> ensurePermissions() async {
     if (kIsWeb) return true;
-    if (!Platform.isAndroid && !Platform.isIOS && !Platform.isWindows) return true;
+    if (!Platform.isAndroid && !Platform.isIOS && !Platform.isWindows)
+      return true;
 
     final List<Permission> toRequest = [];
 
@@ -56,7 +71,7 @@ class LocalMediaDataSource {
     }
     // On desktop/dev, use app documents for predictability
     final dir = await getApplicationDocumentsDirectory();
-    print('[DEBUG] Application documents folder path: ${dir?.path}');
+    print('[DEBUG] Application documents folder path: ${dir.path}');
 
     return p.join(dir.path, 'SoundBarMedia');
   }
@@ -117,19 +132,27 @@ class LocalMediaDataSource {
       }
     }
 
-    debugPrint('[LocalMedia] Scan complete. Scanned files: $scannedFiles, found media: ${media.length}');
+    debugPrint(
+      '[LocalMedia] Scan complete. Scanned files: $scannedFiles, found media: ${media.length}',
+    );
 
     // Optional: sort by name
-    media.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    media.sort(
+      (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+    );
     return media;
   }
 
   String _titleFromFilename(String name) {
     String title = name.replaceAll('_', ' ').replaceAll('-', ' ');
-    return title.split(' ').map((w) {
-      if (w.isEmpty) return w;
-      return w[0].toUpperCase() + w.substring(1).toLowerCase();
-    }).join(' ').trim();
+    return title
+        .split(' ')
+        .map((w) {
+          if (w.isEmpty) return w;
+          return w[0].toUpperCase() + w.substring(1).toLowerCase();
+        })
+        .join(' ')
+        .trim();
   }
 
   Duration _estimateDuration(int sizeBytes, MediaType type) {
@@ -144,4 +167,3 @@ class LocalMediaDataSource {
     }
   }
 }
-
