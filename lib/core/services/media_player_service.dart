@@ -477,9 +477,35 @@ class MediaPlayerService extends ChangeNotifier {
   void _attachVideoController(VideoPlayerController controller) {
     _videoController = controller;
     _videoController!.addListener(_onVideoPlayerUpdate);
+    
+    // Add error listener to detect file deletion
+    _videoController!.addListener(_onVideoPlayerError);
+    
     final duration = _videoController!.value.duration;
     if (duration != Duration.zero) {
       _updateState(_stateData.copyWith(duration: duration));
+    }
+  }
+
+  /// Handle video player errors (e.g., file deleted during playback)
+  void _onVideoPlayerError() {
+    if (_videoController != null && _videoController!.value.hasError) {
+      final error = _videoController!.value.errorDescription;
+      debugPrint('Video player error: $error');
+      
+      // Check if error is due to file not found or file deleted
+      if (error != null && 
+          (error.toString().contains('FileNotFoundException') ||
+           error.toString().contains('No such file') ||
+           error.toString().contains('does not exist'))) {
+        // File was likely deleted, stop and clear media
+        debugPrint('File appears to have been deleted, stopping playback');
+        stop().then((_) {
+          clearMedia();
+        }).catchError((e) {
+          debugPrint('Error stopping player after file deletion: $e');
+        });
+      }
     }
   }
 
@@ -588,6 +614,12 @@ class MediaPlayerService extends ChangeNotifier {
     if (_videoController != null && _videoController!.value.isInitialized) {
       final value = _videoController!.value;
 
+      // Check for errors first
+      if (value.hasError) {
+        _onVideoPlayerError();
+        return;
+      }
+
       // Update position
       _updateState(_stateData.copyWith(position: value.position));
 
@@ -622,6 +654,7 @@ class MediaPlayerService extends ChangeNotifier {
     // Dispose video controller
     if (_videoController != null) {
       _videoController!.removeListener(_onVideoPlayerUpdate);
+      _videoController!.removeListener(_onVideoPlayerError);
       await _videoController!.pause();
       await _videoController!.dispose();
       _videoController = null;

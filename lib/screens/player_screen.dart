@@ -99,6 +99,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       // Try to load from local folder
       allMedia = await _localMediaDataSource.getAllMediaFromDefault();
 
+      // Restore playback state from media player service
+      _restorePlaybackState();
+
       setState(() {
         isLoadingMedia = false;
         _applyCurrentFilter();
@@ -109,6 +112,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       // Fallback to sample data
       try {
         allMedia = _sampleMediaDataSource.getAllMedia();
+
+        // Restore playback state from media player service
+        _restorePlaybackState();
 
         setState(() {
           isLoadingMedia = false;
@@ -302,6 +308,61 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await _loadMediaData();
   }
 
+  /// Restore playback state from media player service
+  /// Updates isPlaying flag on media items based on current service state
+  void _restorePlaybackState() {
+    final currentMedia = _mediaPlayerService.currentMedia;
+    final isPlaying = _mediaPlayerService.isPlaying;
+    
+    if (currentMedia != null) {
+      // Update the media item's isPlaying state based on service state
+      for (int i = 0; i < allMedia.length; i++) {
+        if (allMedia[i].id == currentMedia.id) {
+          allMedia[i] = MediaModel(
+            id: allMedia[i].id,
+            title: allMedia[i].title,
+            description: allMedia[i].description,
+            duration: allMedia[i].duration,
+            type: allMedia[i].type,
+            url: allMedia[i].url,
+            isPlaying: isPlaying, // Set based on service state
+          );
+          // Update activeMedia if it matches
+          if (activeMedia?.id == currentMedia.id) {
+            activeMedia = allMedia[i];
+          }
+          break;
+        }
+      }
+    } else {
+      // No media playing, ensure all items have isPlaying = false
+      for (int i = 0; i < allMedia.length; i++) {
+        if (allMedia[i].isPlaying) {
+          allMedia[i] = MediaModel(
+            id: allMedia[i].id,
+            title: allMedia[i].title,
+            description: allMedia[i].description,
+            duration: allMedia[i].duration,
+            type: allMedia[i].type,
+            url: allMedia[i].url,
+            isPlaying: false,
+          );
+        }
+      }
+      if (activeMedia != null && activeMedia!.isPlaying) {
+        activeMedia = MediaModel(
+          id: activeMedia!.id,
+          title: activeMedia!.title,
+          description: activeMedia!.description,
+          duration: activeMedia!.duration,
+          type: activeMedia!.type,
+          url: activeMedia!.url,
+          isPlaying: false,
+        );
+      }
+    }
+  }
+
   /// Handle tab change
   void _onTabChanged(int index) {
     setState(() {
@@ -371,10 +432,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return RefreshIndicator(
       onRefresh: _refreshMediaData,
       child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
         itemCount: media.length,
         itemBuilder: (context, index) {
           final item = media[index];
-          final isPlaying = item.isPlaying;
           final (chipTitle, chipBgColor, chipFgColor) = _getChipData(item.type);
 
           // Check if this item is currently being processed by the media service
@@ -383,6 +444,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
           final serviceState = _mediaPlayerService.stateData;
           final itemIsLoading = isCurrentMedia && serviceState.isLoading;
           final itemHasError = isCurrentMedia && serviceState.hasError;
+          
+          // Use service state for isPlaying if this is the current media
+          // Otherwise use the item's isPlaying property
+          final isPlaying = isCurrentMedia 
+              ? serviceState.isPlaying 
+              : item.isPlaying;
 
           return MediaContentContainer(
             mediaIcons: _getMediaType(item.type),

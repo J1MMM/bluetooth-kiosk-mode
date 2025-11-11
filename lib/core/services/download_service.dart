@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
+import 'package:soundbar_kiosk_app/core/services/content_refresh_service.dart';
+import 'package:soundbar_kiosk_app/core/services/media_player_service.dart';
 
 /// Service to handle downloading and tracking downloaded files
 class DownloadService {
@@ -11,6 +13,15 @@ class DownloadService {
   static DownloadService get instance => _instance ??= DownloadService._();
   
   DownloadService._();
+  
+  /// Track active downloads by fileId to prevent playback of incomplete files
+  final Set<String> _activeDownloads = {};
+  
+  /// Track download clients by fileId for cancellation
+  final Map<String, http.Client> _downloadClients = {};
+  
+  /// Get set of actively downloading file IDs (read-only)
+  Set<String> get activeDownloads => Set.unmodifiable(_activeDownloads);
 
   /// Get the downloads directory
   /// For Android: /storage/emulated/0/Android/data/com.example.soudbar_kiosk_app/files/SoundBarMedia
@@ -47,8 +58,15 @@ class DownloadService {
 
   /// Get the local file path for a downloaded file by its ID
   /// Uses mapping file to find files by ID
+  /// Returns null if file is currently being downloaded
   Future<String?> getLocalFilePath(String fileId, String fileName) async {
     try {
+      // Don't return path if file is currently being downloaded
+      if (_activeDownloads.contains(fileId)) {
+        debugPrint('File is currently being downloaded: $fileId');
+        return null;
+      }
+      
       final downloadsDir = await getDownloadsDirectory();
       final sanitizedFileName = _sanitizeFileName(fileName);
       
@@ -56,6 +74,12 @@ class DownloadService {
       final directPath = p.join(downloadsDir.path, sanitizedFileName);
       final directFile = File(directPath);
       if (await directFile.exists()) {
+        // Verify file is not empty (might be incomplete)
+        final fileSize = await directFile.length();
+        if (fileSize < 1024) {
+          debugPrint('File exists but appears incomplete: $directPath (${fileSize} bytes)');
+          return null;
+        }
         return directFile.path;
       }
       
@@ -70,6 +94,12 @@ class DownloadService {
             final mappedPath = p.join(downloadsDir.path, mappedFileName);
             final mappedFile = File(mappedPath);
             if (await mappedFile.exists()) {
+              // Verify file is not empty (might be incomplete)
+              final fileSize = await mappedFile.length();
+              if (fileSize < 1024) {
+                debugPrint('Mapped file exists but appears incomplete: $mappedPath (${fileSize} bytes)');
+                return null;
+              }
               return mappedFile.path;
             }
           }
@@ -87,6 +117,12 @@ class DownloadService {
             if (entityName == '.file_mappings.json') continue;
             // Check if filename matches (case-insensitive)
             if (entityName.toLowerCase() == sanitizedFileName.toLowerCase()) {
+              // Verify file is not empty (might be incomplete)
+              final fileSize = await entity.length();
+              if (fileSize < 1024) {
+                debugPrint('Found file but appears incomplete: ${entity.path} (${fileSize} bytes)');
+                return null;
+              }
               return entity.path;
             }
           }
@@ -137,10 +173,33 @@ class DownloadService {
     return sanitized;
   }
 
-  /// Check if a file is downloaded locally
+  /// Check if a file is downloaded locally and complete
+  /// Returns false if file is currently being downloaded
   Future<bool> isFileDownloaded(String fileId, String fileName) async {
+    // Don't consider file downloaded if it's currently being downloaded
+    if (_activeDownloads.contains(fileId)) {
+      return false;
+    }
+    
     final localPath = await getLocalFilePath(fileId, fileName);
-    return localPath != null;
+    if (localPath == null) {
+      return false;
+    }
+    
+    // Verify file exists and is not empty
+    final file = File(localPath);
+    if (!await file.exists()) {
+      return false;
+    }
+    
+    final fileSize = await file.length();
+    // Consider file incomplete if it's suspiciously small (less than 1KB)
+    // Real media files should be much larger
+    if (fileSize < 1024) {
+      return false;
+    }
+    
+    return true;
   }
 
   /// Download a file from URL
@@ -152,6 +211,9 @@ class DownloadService {
     required String downloadUrl,
     Function(int downloaded, int total)? onProgress,
   }) async {
+    // Mark download as active
+    _activeDownloads.add(fileId);
+    
     try {
       final downloadsDir = await getDownloadsDirectory();
       // Store with original filename (sanitized) for user-friendly access
@@ -162,14 +224,46 @@ class DownloadService {
       // Create a mapping file to track fileId -> filename for lookup
       final mappingFile = File(p.join(downloadsDir.path, '.file_mappings.json'));
 
-      // Check if already downloaded
+      // Check if already downloaded and complete
+      // Note: We check _activeDownloads AFTER adding fileId, so we need to check if
+      // the file exists and is complete (has reasonable size for media file)
       if (await file.exists()) {
-        debugPrint('File already downloaded: $filePath');
-        return file.path;
+        final fileSize = await file.length();
+        // Only consider it downloaded if it has substantial content (at least 100KB for media)
+        // This ensures we don't try to play incomplete downloads
+        if (fileSize > 100 * 1024) {
+          // Check if this file is in the mapping - if so, it was completed before
+          final mappingFile = File(p.join(downloadsDir.path, '.file_mappings.json'));
+          if (await mappingFile.exists()) {
+            try {
+              final content = await mappingFile.readAsString();
+              final Map<String, dynamic> mappings = json.decode(content);
+              if (mappings.containsKey(fileId)) {
+                // File is mapped, meaning it was successfully downloaded before
+                debugPrint('File already downloaded: $filePath');
+                _activeDownloads.remove(fileId); // Remove from active if it was added
+                return file.path;
+              }
+            } catch (e) {
+              debugPrint('Error reading file mapping: $e');
+            }
+          }
+        }
+        
+        // File exists but either incomplete or not in mapping - delete and re-download
+        debugPrint('Existing file might be incomplete or not verified, re-downloading: $filePath');
+        try {
+          await file.delete();
+        } catch (e) {
+          debugPrint('Error deleting incomplete file: $e');
+        }
       }
 
       // Download the file with redirect handling
       final client = http.Client();
+      // Store client for potential cancellation
+      _downloadClients[fileId] = client;
+      
       try {
         var currentUrl = downloadUrl;
         var response = await client.send(http.Request('GET', Uri.parse(currentUrl)));
@@ -205,17 +299,36 @@ class DownloadService {
         int downloadedBytes = 0;
 
         final sink = file.openWrite();
-        await for (final chunk in response.stream) {
-          sink.add(chunk);
-          downloadedBytes += chunk.length;
-          
-          if (onProgress != null && totalBytes > 0) {
-            onProgress(downloadedBytes, totalBytes);
+        try {
+          await for (final chunk in response.stream) {
+            // Check if download was cancelled
+            if (!_activeDownloads.contains(fileId)) {
+              debugPrint('Download cancelled during stream: $fileId');
+              await sink.flush();
+              await sink.close();
+              throw Exception('Download cancelled');
+            }
+            
+            sink.add(chunk);
+            downloadedBytes += chunk.length;
+            
+            if (onProgress != null && totalBytes > 0) {
+              onProgress(downloadedBytes, totalBytes);
+            }
           }
+          
+          await sink.flush();
+          await sink.close();
+        } catch (e) {
+          // If cancelled or error occurs, close sink and rethrow
+          try {
+            await sink.flush();
+            await sink.close();
+          } catch (_) {
+            // Ignore errors when closing sink
+          }
+          rethrow;
         }
-        
-        await sink.flush();
-        await sink.close();
 
         // Verify download was successful by checking file exists and has content
         if (!await file.exists()) {
@@ -234,32 +347,120 @@ class DownloadService {
           final contentStart = String.fromCharCodes(firstBytes).toLowerCase();
           if (contentStart.contains('<!doctype') || contentStart.contains('<html')) {
             await file.delete();
+            _activeDownloads.remove(fileId);
             throw Exception('Downloaded file appears to be HTML, not a media file. The download link may require authentication.');
           }
         }
         
         // Verify file size matches expected size (if available)
-        if (totalBytes > 0 && fileSize != totalBytes) {
-          debugPrint('Warning: File size mismatch. Expected: $totalBytes, Got: $fileSize');
-          // Don't fail, but log warning - sometimes content-length might be inaccurate
+        // Allow some tolerance (within 5% or at least 95% of expected size)
+        if (totalBytes > 0) {
+          final sizeDiff = (fileSize - totalBytes).abs();
+          final sizeDiffPercent = (sizeDiff / totalBytes) * 100;
+          if (sizeDiffPercent > 5 && fileSize < (totalBytes * 0.95)) {
+            // File is significantly smaller than expected - might be incomplete
+            debugPrint('Warning: File size significantly smaller than expected. Expected: $totalBytes, Got: $fileSize');
+            await file.delete();
+            _activeDownloads.remove(fileId);
+            throw Exception('Downloaded file appears to be incomplete. Expected $totalBytes bytes but got $fileSize bytes.');
+          } else if (sizeDiff > 0) {
+            debugPrint('Warning: File size mismatch. Expected: $totalBytes, Got: $fileSize (difference: ${sizeDiffPercent.toStringAsFixed(2)}%)');
+            // Don't fail for small differences - sometimes content-length might be inaccurate
+          }
         }
         
-        // Save file mapping for ID-based lookup
+        // IMPORTANT: Save file mapping ONLY after download is completely verified
+        // This ensures that getLocalFilePath won't return the path until download is complete
         await _saveFileMapping(fileId, sanitizedFileName, mappingFile);
         
         debugPrint('File downloaded successfully: $filePath (${fileSize} bytes)');
+        
+        // Remove from active downloads only after successful completion and mapping is saved
+        _activeDownloads.remove(fileId);
+        
+        // Notify content refresh service to refresh the media library
+        // This ensures the new file appears in the content list even if admin modal is closed
+        try {
+          ContentRefreshService().refresh();
+          debugPrint('ContentRefreshService: Refresh triggered after download completion');
+        } catch (e) {
+          debugPrint('Error triggering content refresh: $e');
+        }
+        
         return file.path;
       } finally {
         client.close();
+        _downloadClients.remove(fileId);
       }
     } catch (e) {
       debugPrint('Error downloading file: $e');
+      // Remove from active downloads on error
+      _activeDownloads.remove(fileId);
+      _downloadClients.remove(fileId);
+      
+      // Clean up partial file if it exists
+      try {
+        final downloadsDir = await getDownloadsDirectory();
+        final sanitizedFileName = _sanitizeFileName(fileName);
+        final filePath = p.join(downloadsDir.path, sanitizedFileName);
+        final file = File(filePath);
+        if (await file.exists()) {
+          await file.delete();
+          debugPrint('Cleaned up partial download: $filePath');
+        }
+      } catch (cleanupError) {
+        debugPrint('Error cleaning up partial file: $cleanupError');
+      }
+      
       return null;
     }
   }
 
+  /// Cancel an active download
+  Future<bool> cancelDownload(String fileId, String fileName) async {
+    try {
+      // Check if download is active
+      if (!_activeDownloads.contains(fileId)) {
+        debugPrint('Download not active: $fileId');
+        return false;
+      }
+
+      // Close the HTTP client to stop the download
+      final client = _downloadClients[fileId];
+      if (client != null) {
+        client.close();
+        _downloadClients.remove(fileId);
+        debugPrint('Download client closed for: $fileId');
+      }
+
+      // Remove from active downloads
+      _activeDownloads.remove(fileId);
+
+      // Clean up partial file
+      try {
+        final downloadsDir = await getDownloadsDirectory();
+        final sanitizedFileName = _sanitizeFileName(fileName);
+        final filePath = p.join(downloadsDir.path, sanitizedFileName);
+        final file = File(filePath);
+        if (await file.exists()) {
+          await file.delete();
+          debugPrint('Cleaned up cancelled download: $filePath');
+        }
+      } catch (cleanupError) {
+        debugPrint('Error cleaning up cancelled download: $cleanupError');
+      }
+
+      debugPrint('Download cancelled successfully: $fileId');
+      return true;
+    } catch (e) {
+      debugPrint('Error cancelling download: $e');
+      return false;
+    }
+  }
+
   /// Delete a downloaded file
-  Future<bool> deleteDownloadedFile(String fileId, String fileName) async {
+  /// Returns the local path that was deleted, or null if deletion failed
+  Future<String?> deleteDownloadedFile(String fileId, String fileName) async {
     try {
       final localPath = await getLocalFilePath(fileId, fileName);
       if (localPath != null) {
@@ -271,13 +472,16 @@ class DownloadService {
           // Remove from mapping file
           await _removeFileMapping(fileId);
           
-          return true;
+          // Check if this file is currently being played and stop playback if so
+          _checkAndStopPlaybackIfNeeded(localPath);
+          
+          return localPath;
         }
       }
-      return false;
+      return null;
     } catch (e) {
       debugPrint('Error deleting file: $e');
-      return false;
+      return null;
     }
   }
   
@@ -319,6 +523,66 @@ class DownloadService {
     } catch (e) {
       debugPrint('Error getting downloaded files: $e');
       return [];
+    }
+  }
+
+  /// Check if the deleted file is currently playing and stop playback if needed
+  void _checkAndStopPlaybackIfNeeded(String deletedFilePath) {
+    try {
+      final mediaPlayerService = MediaPlayerService();
+      final currentMedia = mediaPlayerService.currentMedia;
+      
+      if (currentMedia != null) {
+        final currentUrl = currentMedia.url;
+        
+        // Normalize paths for comparison
+        try {
+          // Check if paths match exactly (after normalization)
+          final normalizedDeletedPath = p.normalize(deletedFilePath);
+          final normalizedCurrentPath = p.normalize(currentUrl);
+          
+          if (normalizedCurrentPath == normalizedDeletedPath) {
+            debugPrint('Stopping media player: deleted file is currently playing ($deletedFilePath)');
+            // Stop and clear media asynchronously to avoid blocking
+            mediaPlayerService.stop().then((_) {
+              mediaPlayerService.clearMedia();
+            }).catchError((e) {
+              debugPrint('Error stopping media player after file deletion: $e');
+            });
+            return;
+          }
+        } catch (e) {
+          // If path normalization fails, fall back to filename comparison
+          debugPrint('Path normalization failed, using filename comparison: $e');
+        }
+        
+        // Fallback: compare by filename
+        final deletedFileName = p.basename(deletedFilePath);
+        final currentFileName = p.basename(currentUrl);
+        
+        // Check if filename matches (case-insensitive for better matching)
+        if (deletedFileName.toLowerCase() == currentFileName.toLowerCase() && 
+            deletedFileName.isNotEmpty) {
+          // Also verify both are local file paths (not remote URLs)
+          final isCurrentLocal = currentUrl.startsWith('/') || 
+                                currentUrl.contains('SoundBarMedia') ||
+                                !currentUrl.startsWith('http');
+          final isDeletedLocal = deletedFilePath.startsWith('/') ||
+                                deletedFilePath.contains('SoundBarMedia');
+          
+          if (isCurrentLocal && isDeletedLocal) {
+            debugPrint('Stopping media player: deleted file matches currently playing file ($deletedFileName)');
+            // Stop and clear media asynchronously to avoid blocking
+            mediaPlayerService.stop().then((_) {
+              mediaPlayerService.clearMedia();
+            }).catchError((e) {
+              debugPrint('Error stopping media player after file deletion: $e');
+            });
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Error checking if file is playing: $e');
     }
   }
 }

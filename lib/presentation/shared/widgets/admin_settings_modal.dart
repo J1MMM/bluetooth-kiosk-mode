@@ -1,10 +1,13 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
 import 'package:soundbar_kiosk_app/core/core.dart';
 import 'package:soundbar_kiosk_app/core/services/download_service.dart';
 import 'package:soundbar_kiosk_app/core/services/content_refresh_service.dart';
-import 'dart:convert';
-import 'dart:io';
-import 'package:http/http.dart' as http;
+import 'package:soundbar_kiosk_app/core/services/media_player_service.dart';
 
 enum DeviceConnectionStatus { connected, available, offline }
 enum StorageType { local, drive }
@@ -85,17 +88,78 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
   Set<String> _downloadingFiles = {};
   Map<String, double> _downloadProgress = {};
   final DownloadService _downloadService = DownloadService.instance;
+  final MediaPlayerService _mediaPlayerService = MediaPlayerService();
+
+  Timer? _progressUpdateTimer;
 
   @override
   void initState() {
     super.initState();
     // Load content when PIN is verified
+    // Start periodic progress updates for active downloads
+    _startProgressUpdates();
   }
 
   @override
   void dispose() {
+    _progressUpdateTimer?.cancel();
     _pinController.dispose();
     super.dispose();
+  }
+
+  /// Start periodic updates for download progress
+  void _startProgressUpdates() {
+    _progressUpdateTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      
+      // Update progress for active downloads
+      _updateDownloadProgress();
+    });
+  }
+
+  /// Update download progress for active downloads by checking file sizes
+  Future<void> _updateDownloadProgress() async {
+    if (_downloadingFiles.isEmpty) return;
+    
+    bool hasUpdates = false;
+    final updatedProgress = Map<String, double>.from(_downloadProgress);
+    
+    for (final fileId in _downloadingFiles) {
+      try {
+        final file = _cloudFiles.firstWhere((f) => f.id == fileId);
+        final downloadsDir = await _downloadService.getDownloadsDirectory();
+        final sanitizedFileName = file.name
+            .replaceAll(RegExp(r'[<>:"|?*]'), '_')
+            .replaceAll(RegExp(r'[/\\]'), '_')
+            .trim();
+        final filePath = p.join(downloadsDir.path, sanitizedFileName);
+        final partialFile = File(filePath);
+        
+        if (await partialFile.exists()) {
+          final currentSize = await partialFile.length();
+          final totalSize = file.size;
+          
+          if (totalSize > 0 && currentSize > 0) {
+            final progress = (currentSize / totalSize).clamp(0.0, 1.0);
+            if ((updatedProgress[fileId] ?? 0.0) != progress) {
+              updatedProgress[fileId] = progress;
+              hasUpdates = true;
+            }
+          }
+        }
+      } catch (e) {
+        // File not found or error, skip
+      }
+    }
+    
+    if (hasUpdates && mounted) {
+      setState(() {
+        _downloadProgress = updatedProgress;
+      });
+    }
   }
 
   /// Load content from both APIs
@@ -115,8 +179,53 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
       final musicFiles = futures[0];
       final movieFiles = futures[1];
 
+      // Restore download state for active downloads
+      final activeDownloads = _downloadService.activeDownloads;
+      final restoredDownloadingFiles = <String>{};
+      final restoredDownloadProgress = <String, double>{};
+      
+      // Check which files are actively downloading
+      for (final file in [...musicFiles, ...movieFiles]) {
+        if (activeDownloads.contains(file.id)) {
+          restoredDownloadingFiles.add(file.id);
+          
+          // Try to estimate progress from partial file size
+          try {
+            final downloadsDir = await _downloadService.getDownloadsDirectory();
+            final sanitizedFileName = file.name
+                .replaceAll(RegExp(r'[<>:"|?*]'), '_')
+                .replaceAll(RegExp(r'[/\\]'), '_')
+                .trim();
+            final filePath = p.join(downloadsDir.path, sanitizedFileName);
+            final partialFile = File(filePath);
+            
+            if (await partialFile.exists()) {
+              final currentSize = await partialFile.length();
+              final totalSize = file.size;
+              
+              // Calculate progress if we have both sizes
+              if (totalSize > 0 && currentSize > 0) {
+                final estimatedProgress = (currentSize / totalSize).clamp(0.0, 1.0);
+                restoredDownloadProgress[file.id] = estimatedProgress;
+              } else {
+                // Set a small value to show download is in progress
+                restoredDownloadProgress[file.id] = 0.01;
+              }
+            } else {
+              // File doesn't exist yet, set minimal progress
+              restoredDownloadProgress[file.id] = 0.01;
+            }
+          } catch (e) {
+            // If we can't estimate, just show minimal progress
+            restoredDownloadProgress[file.id] = 0.01;
+          }
+        }
+      }
+
       setState(() {
         _cloudFiles = [...musicFiles, ...movieFiles];
+        _downloadingFiles = restoredDownloadingFiles;
+        _downloadProgress = restoredDownloadProgress;
         _isLoadingContent = false;
       });
     } catch (e) {
@@ -124,11 +233,9 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
         _isLoadingContent = false;
       });
       if (mounted) {
-        _getRootScaffoldMessenger()?.showSnackBar(
-          SnackBar(
-            content: Text('Error loading content: $e'),
-            backgroundColor: Colors.red,
-          ),
+        _showOverlayMessage(
+          'Error loading content: $e',
+          backgroundColor: Colors.red,
         );
       }
     }
@@ -180,7 +287,11 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
 
   /// Download a file
   Future<void> _downloadFile(CloudFile file) async {
-    if (_downloadingFiles.contains(file.id)) return;
+    // Check if already downloading (either in UI state or in DownloadService)
+    if (_downloadingFiles.contains(file.id) || 
+        _downloadService.activeDownloads.contains(file.id)) {
+      return;
+    }
 
     setState(() {
       _downloadingFiles.add(file.id);
@@ -213,30 +324,24 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
           final downloadedFile = File(localPath);
           if (await downloadedFile.exists()) {
             final fileSize = await downloadedFile.length();
-            _getRootScaffoldMessenger()?.showSnackBar(
-              SnackBar(
-                content: Text('${file.name} downloaded successfully (${_formatFileSize(fileSize)})'),
-                backgroundColor: Colors.green,
-                duration: const Duration(seconds: 3),
-              ),
+            _showOverlayMessage(
+              '${file.name} downloaded successfully (${_formatFileSize(fileSize)})',
+              backgroundColor: Colors.green,
+              duration: const Duration(seconds: 3),
             );
             
             // Refresh the content library to show the newly downloaded file
             _refreshContentLibrary();
           } else {
-            _getRootScaffoldMessenger()?.showSnackBar(
-              SnackBar(
-                content: Text('Download completed but file not found: ${file.name}'),
-                backgroundColor: Colors.orange,
-              ),
+            _showOverlayMessage(
+              'Download completed but file not found: ${file.name}',
+              backgroundColor: Colors.orange,
             );
           }
         } else {
-          _getRootScaffoldMessenger()?.showSnackBar(
-            SnackBar(
-              content: Text('Failed to download ${file.name}'),
-              backgroundColor: Colors.red,
-            ),
+          _showOverlayMessage(
+            'Failed to download ${file.name}',
+            backgroundColor: Colors.red,
           );
         }
       }
@@ -246,12 +351,15 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
           _downloadingFiles.remove(file.id);
           _downloadProgress.remove(file.id);
         });
-        _getRootScaffoldMessenger()?.showSnackBar(
-          SnackBar(
-            content: Text('Error downloading ${file.name}: $e'),
+        
+        // Don't show error message if download was cancelled
+        final errorMessage = e.toString();
+        if (!errorMessage.contains('cancelled') && !errorMessage.contains('Download cancelled')) {
+          _showOverlayMessage(
+            'Error downloading ${file.name}: $e',
             backgroundColor: Colors.red,
-          ),
-        );
+          );
+        }
       }
     }
   }
@@ -261,33 +369,69 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
     return await _downloadService.isFileDownloaded(file.id, file.name);
   }
 
+  /// Cancel an active download
+  Future<void> _cancelDownload(CloudFile file) async {
+    try {
+      final cancelled = await _downloadService.cancelDownload(file.id, file.name);
+      
+      if (mounted) {
+        setState(() {
+          _downloadingFiles.remove(file.id);
+          _downloadProgress.remove(file.id);
+        });
+        
+        if (cancelled) {
+          _showOverlayMessage(
+            'Download cancelled: ${file.name}',
+            backgroundColor: Colors.orange,
+            duration: const Duration(seconds: 2),
+          );
+        } else {
+          _showOverlayMessage(
+            'Failed to cancel download: ${file.name}',
+            backgroundColor: Colors.red,
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        _showOverlayMessage(
+          'Error cancelling download: $e',
+          backgroundColor: Colors.red,
+        );
+      }
+    }
+  }
+
   /// Refresh the content library in the main app
   void _refreshContentLibrary() {
     // Notify the content refresh service to trigger a refresh
     ContentRefreshService().refresh();
   }
 
-  /// Get root ScaffoldMessenger to show SnackBars above modals
-  ScaffoldMessengerState? _getRootScaffoldMessenger() {
-    try {
-      // Try to find the root ScaffoldMessenger by traversing up the context tree
-      BuildContext? rootContext = context;
-      
-      // Find the root navigator
-      final rootNavigator = Navigator.of(context, rootNavigator: true);
-      rootContext = rootNavigator.context;
-      
-      // Try to get ScaffoldMessenger from root context
-      final messenger = ScaffoldMessenger.maybeOf(rootContext);
-      if (messenger != null) return messenger;
-      
-      // Fallback: try to find ScaffoldMessenger from current context
-      return ScaffoldMessenger.maybeOf(context);
-    } catch (e) {
-      debugPrint('Error getting root ScaffoldMessenger: $e');
-      // Fallback to current context
-      return ScaffoldMessenger.maybeOf(context);
-    }
+  /// Show a message using overlay that appears above everything including modals
+  void _showOverlayMessage(String message, {Color backgroundColor = Colors.blue, Duration duration = const Duration(seconds: 3)}) {
+    final overlay = Overlay.of(context, rootOverlay: true);
+    late OverlayEntry overlayEntry;
+    
+    overlayEntry = OverlayEntry(
+      builder: (context) => _OverlayMessageWidget(
+        message: message,
+        backgroundColor: backgroundColor,
+        onDismiss: () {
+          overlayEntry.remove();
+        },
+      ),
+    );
+    
+    overlay.insert(overlayEntry);
+    
+    // Auto-dismiss after duration
+    Future.delayed(duration, () {
+      if (overlayEntry.mounted) {
+        overlayEntry.remove();
+      }
+    });
   }
 
   /// Delete a downloaded file locally
@@ -325,39 +469,95 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
     if (confirmed != true) return;
 
     try {
-      final deleted = await _downloadService.deleteDownloadedFile(file.id, file.name);
+      // Get the local file path that will be deleted (before deletion)
+      final localPathToDelete = await _downloadService.getLocalFilePath(file.id, file.name);
+      
+      // Check if the file being deleted is currently playing
+      final currentMedia = _mediaPlayerService.currentMedia;
+      bool isCurrentlyPlaying = false;
+      
+      if (currentMedia != null && localPathToDelete != null) {
+        // Check if current media is playing from a local file path (not remote URL)
+        final isLocalPath = currentMedia.url.startsWith('/') || 
+                           currentMedia.url.contains('SoundBarMedia') ||
+                           !currentMedia.url.startsWith('http');
+        
+        if (isLocalPath) {
+          // Normalize paths for comparison
+          try {
+            final normalizedCurrentPath = p.normalize(currentMedia.url);
+            final normalizedDeletePath = p.normalize(localPathToDelete);
+            
+            // Check if paths match (exact match)
+            if (normalizedCurrentPath == normalizedDeletePath) {
+              isCurrentlyPlaying = true;
+            } else {
+              // Also check by filename in case paths are formatted differently
+              final currentFileName = p.basename(normalizedCurrentPath);
+              final deleteFileName = p.basename(normalizedDeletePath);
+              if (currentFileName == deleteFileName && currentFileName.isNotEmpty) {
+                isCurrentlyPlaying = true;
+              }
+            }
+          } catch (e) {
+            // If path normalization fails, try simple string comparison
+            if (currentMedia.url == localPathToDelete || 
+                currentMedia.url.endsWith(p.basename(localPathToDelete))) {
+              isCurrentlyPlaying = true;
+            }
+          }
+        }
+      }
+      
+      final deletedPath = await _downloadService.deleteDownloadedFile(file.id, file.name);
       
       if (mounted) {
-        if (deleted) {
+        if (deletedPath != null) {
+          // Double-check if the file was actually playing by verifying the path after deletion
+          final currentMedia = _mediaPlayerService.currentMedia;
+          if (currentMedia != null) {
+            // Check if current media URL matches the deleted path
+            final currentPath = currentMedia.url;
+            final isPlayingDeletedFile = currentPath == deletedPath || 
+                                        currentPath == localPathToDelete ||
+                                        (p.basename(currentPath) == p.basename(deletedPath) && 
+                                         currentPath.contains('SoundBarMedia'));
+            
+            // If the deleted file was currently playing, stop and reset the player
+            if (isPlayingDeletedFile || isCurrentlyPlaying) {
+              try {
+                await _mediaPlayerService.stop();
+                await _mediaPlayerService.clearMedia();
+                debugPrint('Stopped media player because deleted file was playing: $deletedPath');
+              } catch (e) {
+                debugPrint('Error stopping media player: $e');
+              }
+            }
+          }
+          
           // Refresh the UI to update download status
           setState(() {});
           
           // Refresh content library to remove the file from the list
           _refreshContentLibrary();
           
-          _getRootScaffoldMessenger()?.showSnackBar(
-            SnackBar(
-              content: Text('${file.name} deleted from device'),
-              backgroundColor: Colors.orange,
-              duration: const Duration(seconds: 2),
-            ),
+          _showOverlayMessage(
+            '${file.name} deleted from device',
+            backgroundColor: Colors.orange,
+            duration: const Duration(seconds: 2),
           );
         } else {
-          _getRootScaffoldMessenger()?.showSnackBar(
-            SnackBar(
-              content: Text('Failed to delete ${file.name}'),
-              backgroundColor: Colors.red,
-            ),
+          _showOverlayMessage(
+            'Failed to delete ${file.name}',
+            backgroundColor: Colors.red,
           );
         }
       }
     } catch (e) {
       if (mounted) {
-        _getRootScaffoldMessenger()?.showSnackBar(
-          SnackBar(
-            content: Text('Error deleting file: $e'),
-            backgroundColor: Colors.red,
-          ),
+        _showOverlayMessage(
+          'Error deleting file: $e',
+          backgroundColor: Colors.red,
         );
       }
     }
@@ -371,11 +571,9 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
       // Load content when PIN is verified
       _loadContent();
     } else {
-      _getRootScaffoldMessenger()?.showSnackBar(
-        const SnackBar(
-          content: Text('Invalid PIN. Please try again.'),
-          backgroundColor: Colors.red,
-        ),
+      _showOverlayMessage(
+        'Invalid PIN. Please try again.',
+        backgroundColor: Colors.red,
       );
       _pinController.clear();
     }
@@ -675,11 +873,9 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                             final success = await _kioskService.enableKioskMode();
                             if (success) {
                               setState(() {});
-                              _getRootScaffoldMessenger()?.showSnackBar(
-                                const SnackBar(
-                                  content: Text('Kiosk mode enabled'),
-                                  backgroundColor: Colors.green,
-                                ),
+                              _showOverlayMessage(
+                                'Kiosk mode enabled',
+                                backgroundColor: Colors.green,
                               );
                             }
                           }
@@ -689,11 +885,9 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                             final success = await _kioskService.disableKioskMode();
                             if (success) {
                               setState(() {});
-                              _getRootScaffoldMessenger()?.showSnackBar(
-                                const SnackBar(
-                                  content: Text('Kiosk mode disabled'),
-                                  backgroundColor: Colors.orange,
-                                ),
+                              _showOverlayMessage(
+                                'Kiosk mode disabled',
+                                backgroundColor: Colors.orange,
                               );
                             }
                           }
@@ -713,10 +907,8 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                       child: OutlinedButton(
                         onPressed: () async {
                           await _kioskService.configureKioskExperience();
-                          _getRootScaffoldMessenger()?.showSnackBar(
-                            const SnackBar(
-                              content: Text('Kiosk experience configured'),
-                            ),
+                          _showOverlayMessage(
+                            'Kiosk experience configured',
                           );
                         },
                         child: Text('Configure Experience', style: TextStyle(fontSize: isMobile ? 14 : 16)),
@@ -729,11 +921,9 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                         onPressed: () async {
                           await _kioskService.emergencyExit();
                           setState(() {});
-                          _getRootScaffoldMessenger()?.showSnackBar(
-                            const SnackBar(
-                              content: Text('Emergency exit completed'),
-                              backgroundColor: Colors.red,
-                            ),
+                          _showOverlayMessage(
+                            'Emergency exit completed',
+                            backgroundColor: Colors.red,
                           );
                         },
                         style: ElevatedButton.styleFrom(
@@ -822,10 +1012,8 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                     child: OutlinedButton(
                       onPressed: () async {
                         await _kioskService.configureKioskExperience();
-                        _getRootScaffoldMessenger()?.showSnackBar(
-                          const SnackBar(
-                            content: Text('Kiosk experience configured'),
-                          ),
+                        _showOverlayMessage(
+                          'Kiosk experience configured',
                         );
                       },
                       child: const Text('Configure Experience'),
@@ -837,11 +1025,9 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                       onPressed: () async {
                         await _kioskService.emergencyExit();
                         setState(() {});
-                        _getRootScaffoldMessenger()?.showSnackBar(
-                          const SnackBar(
-                            content: Text('Emergency exit completed'),
-                            backgroundColor: Colors.red,
-                          ),
+                        _showOverlayMessage(
+                          'Emergency exit completed',
+                          backgroundColor: Colors.red,
                         );
                       },
                       style: ElevatedButton.styleFrom(
@@ -1148,11 +1334,9 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
             ElevatedButton(
               onPressed: () {
                 Navigator.of(context, rootNavigator: true).pop();
-                _getRootScaffoldMessenger()?.showSnackBar(
-                  const SnackBar(
-                    content: Text('Device discovery started'),
-                    backgroundColor: AppColors.info,
-                  ),
+                _showOverlayMessage(
+                  'Device discovery started',
+                  backgroundColor: AppColors.info,
                 );
               },
               style: ElevatedButton.styleFrom(
@@ -1195,11 +1379,9 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
             ElevatedButton(
               onPressed: () {
                 Navigator.of(context, rootNavigator: true).pop();
-                _getRootScaffoldMessenger()?.showSnackBar(
-                  SnackBar(
-                    content: Text('Opening configuration for $deviceName'),
-                    backgroundColor: AppColors.success,
-                  ),
+                _showOverlayMessage(
+                  'Opening configuration for $deviceName',
+                  backgroundColor: AppColors.success,
                 );
               },
               style: ElevatedButton.styleFrom(
@@ -1505,20 +1687,15 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                     ),
                   if (isDownloading)
                     IconButton(
-                      onPressed: null,
-                      icon: SizedBox(
-                        width: isMobile ? 18 : 20,
-                        height: isMobile ? 18 : 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
-                        ),
-                      ),
+                      onPressed: () => _cancelDownload(file),
+                      icon: Icon(Icons.cancel, size: isMobile ? 18 : 20),
+                      color: Colors.red,
                       padding: EdgeInsets.all(isMobile ? 4 : 8),
                       constraints: BoxConstraints(
                         minWidth: isMobile ? 32 : 40,
                         minHeight: isMobile ? 32 : 40,
                       ),
+                      tooltip: 'Cancel download',
                     ),
                 ],
               ),
@@ -1623,13 +1800,11 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                   tooltip: 'Delete local file',
                 ),
               if (isDownloading)
-                SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
-                  ),
+                IconButton(
+                  onPressed: () => _cancelDownload(file),
+                  icon: const Icon(Icons.cancel, size: 20),
+                  color: Colors.red,
+                  tooltip: 'Cancel download',
                 ),
             ],
           ),
@@ -2101,11 +2276,9 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
 
 
   void _refreshSystemInfo() {
-    _getRootScaffoldMessenger()?.showSnackBar(
-      const SnackBar(
-        content: Text('Refreshing system information...'),
-        backgroundColor: AppColors.info,
-      ),
+    _showOverlayMessage(
+      'Refreshing system information...',
+      backgroundColor: AppColors.info,
     );
     // In a real app, this would trigger a system info refresh
     setState(() {});
@@ -2197,5 +2370,115 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
           },
         ) ??
         false;
+  }
+}
+
+/// Custom overlay widget for showing messages above modals
+class _OverlayMessageWidget extends StatefulWidget {
+  final String message;
+  final Color backgroundColor;
+  final VoidCallback onDismiss;
+
+  const _OverlayMessageWidget({
+    required this.message,
+    required this.backgroundColor,
+    required this.onDismiss,
+  });
+
+  @override
+  State<_OverlayMessageWidget> createState() => _OverlayMessageWidgetState();
+}
+
+class _OverlayMessageWidgetState extends State<_OverlayMessageWidget>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<Offset> _slideAnimation;
+  late Animation<double> _fadeAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      duration: const Duration(milliseconds: 300),
+      vsync: this,
+    );
+    
+    _slideAnimation = Tween<Offset>(
+      begin: const Offset(0, -1),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOut,
+    ));
+    
+    _fadeAnimation = Tween<double>(
+      begin: 0.0,
+      end: 1.0,
+    ).animate(CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOut,
+    ));
+    
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      top: MediaQuery.of(context).padding.top + 16,
+      left: 16,
+      right: 16,
+      child: SlideTransition(
+        position: _slideAnimation,
+        child: FadeTransition(
+          opacity: _fadeAnimation,
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: widget.backgroundColor,
+                borderRadius: BorderRadius.circular(8),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.2),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.message,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white, size: 20),
+                    onPressed: () {
+                      _controller.reverse().then((_) => widget.onDismiss());
+                    },
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
