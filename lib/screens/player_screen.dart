@@ -32,6 +32,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   
   // Track previous connection state to detect transitions
   bool _wasConnected = false;
+  
+  // Track if we're in the middle of switching devices (to preserve playback)
+  bool _isSwitchingDevice = false;
 
   // Note: Removed tab navigation - now using BaseLayout directly
 
@@ -144,9 +147,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // Playback continues uninterrupted during device switch
     
     // If device disconnects while playing, stop media
-    // But don't switch tabs - let user stay where they are
-    if (!isNowConnected && activeMedia != null) {
+    // BUT: Don't stop if we're in the middle of switching devices
+    // This allows seamless handover between devices
+    if (!isNowConnected && activeMedia != null && !_isSwitchingDevice) {
       _stopCurrentMedia();
+    }
+    
+    // If we were switching and now we're connected, clear the switching flag
+    if (_isSwitchingDevice && isNowConnected) {
+      _isSwitchingDevice = false;
+      debugPrint('Device switch completed - media continues playing');
     }
     
     // Update the previous connection state
@@ -595,6 +605,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
       // If connecting to a different device while another is connected
       // Preserve playback - do NOT stop media during device switch
       if (isConnectingToDifferentDevice) {
+        // Set flag to indicate we're switching devices
+        // This prevents the Bluetooth state change handler from stopping media
+        _isSwitchingDevice = true;
+        debugPrint('Switching devices - preserving media playback');
+        
         // Disconnect current device but keep media playing
         // The media will seamlessly switch to the new device
         final disconnected = await _bluetoothService.disconnect();
@@ -618,8 +633,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
         // After pairing, connect automatically
         await _bluetoothService.connectA2dp(device.address);
       }
+      
+      // Clear switching flag after a timeout if connection doesn't complete
+      // This prevents the flag from getting stuck if something goes wrong
+      Future.delayed(const Duration(seconds: 10), () {
+        if (_isSwitchingDevice) {
+          _isSwitchingDevice = false;
+          debugPrint('Device switch timeout - clearing flag');
+        }
+      });
     } catch (e) {
-      // Handle errors gracefully
+      // Handle errors gracefully - clear switching flag on error
+      _isSwitchingDevice = false;
       debugPrint('Device action error: $e');
     }
   }
