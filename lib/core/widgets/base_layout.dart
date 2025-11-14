@@ -11,6 +11,8 @@ class BaseLayout extends StatelessWidget {
   final Widget contentLibraryMenu;
   final int selectedTab;
   final ValueChanged<int> onTabChanged;
+  final VoidCallback? onScanDevices;
+  final bool isScanning;
 
   const BaseLayout({
     super.key,
@@ -20,6 +22,8 @@ class BaseLayout extends StatelessWidget {
     required this.contentLibraryMenu,
     this.selectedTab = 0,
     required this.onTabChanged,
+    this.onScanDevices,
+    this.isScanning = false,
   });
 
   @override
@@ -55,6 +59,8 @@ class BaseLayout extends StatelessWidget {
         contentLibraryMenu: contentLibraryMenu,
         selectedTab: selectedTab,
         onTabChanged: onTabChanged,
+        onScanDevices: onScanDevices,
+        isScanning: isScanning,
       );
     }
   }

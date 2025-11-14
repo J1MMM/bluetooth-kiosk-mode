@@ -666,10 +666,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final isTabletLandscape = 
         size.width >= AppSizes.tabletBreakpoint && size.width > size.height;
 
-    return BaseLayout(
-      selectedTab: _selectedTab,
-      onTabChanged: _onTabChanged,
-      connectionContent: ListenableBuilder(
+    return ListenableBuilder(
+      listenable: _bluetoothService,
+      builder: (context, _) {
+        return BaseLayout(
+          selectedTab: _selectedTab,
+          onTabChanged: _onTabChanged,
+          onScanDevices: () async {
+            await _bluetoothService.scanDevices();
+          },
+          isScanning: _bluetoothService.isScanning,
+          connectionContent: ListenableBuilder(
         listenable: _bluetoothService,
         builder: (context, child) {
           final allDevices = _bluetoothService.allDevices;
@@ -698,19 +705,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             );
           }
 
-          // Show scanning state
-          if (_bluetoothService.isScanning) {
-            return const Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  CircularProgressIndicator(),
-                  SizedBox(height: 16),
-                  Text('Scanning for devices...'),
-                ],
-              ),
-            );
-          }
+          // Scanning state is now shown in the button, not blocking the page
 
           // Show empty state
           if (allDevices.isEmpty) {
@@ -844,6 +839,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
           return _buildMediaContent();
         },
       ),
+        );
+      },
     );
   }
 
@@ -873,14 +870,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
               'Connect to a Bluetooth device to start playing media',
               style: TextStyle(color: Colors.grey.shade500),
               textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: () async {
-                await _bluetoothService.scanDevices();
-              },
-              icon: const Icon(Icons.bluetooth),
-              label: const Text('scan Device'),
             ),
           ],
         ),
