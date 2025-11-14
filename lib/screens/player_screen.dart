@@ -713,16 +713,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.bluetooth_searching, size: 48, color: Colors.grey),
+                  Icon(Icons.bluetooth_searching, size: 48, color: Colors.grey.shade400),
                   const SizedBox(height: 12),
-                  const Text('No devices found'),
-                  const SizedBox(height: 8),
-                  ElevatedButton(
-                    onPressed: () async {
-                      await _bluetoothService.scanDevices();
-                    },
-                    child: const Text('Scan for Devices'),
+                  Text(
+                    'No Devices Found',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.grey.shade600,
+                    ),
                   ),
+                  const SizedBox(height: 8),
+                  // ElevatedButton(
+                  //   onPressed: () async {
+                  //     await _bluetoothService.scanDevices();
+                  //   },
+                  //   child: const Text('Scan for Devices'),
+                  // ),
                 ],
               ),
             );
