@@ -116,26 +116,33 @@ class _MobileLayoutState extends State<MobileLayout> {
                 Expanded(
                   child: Text(
                     'Connected Sony Devices',
-                    style: Theme.of(context).textTheme.titleMedium,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 if (widget.onScanDevices != null)
-                  ElevatedButton.icon(
-                    onPressed: widget.isScanning ? null : widget.onScanDevices,
-                    icon: widget.isScanning
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : const Icon(Icons.bluetooth, size: 18),
-                    label: Text(widget.isScanning ? 'Scanning...' : 'Scan Device'),
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
+                  Padding(
+                    padding: const EdgeInsets.only(left: AppSizes.spaceS),
+                    child: ElevatedButton.icon(
+                      onPressed: widget.isScanning ? null : widget.onScanDevices,
+                      icon: widget.isScanning
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : const Icon(Icons.bluetooth, size: 18),
+                      label: Text(widget.isScanning ? 'Scanning...' : 'Scan Device'),
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSizes.paddingM,
+                          vertical: AppSizes.paddingS,
+                        ),
+                        minimumSize: const Size(0, 32),
                       ),
                     ),
                   ),
