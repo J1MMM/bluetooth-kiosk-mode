@@ -79,6 +79,7 @@ class _MobileLayoutState extends State<MobileLayout> {
                                 tabs: _contentTabs,
                               ),
                             ),
+                            const SizedBox(height: AppSizes.spaceS),
 
                             // Content Display
                             Expanded(
@@ -131,35 +132,39 @@ class _MobileLayoutState extends State<MobileLayout> {
                 if (widget.onScanDevices != null)
                   Padding(
                     padding: const EdgeInsets.only(left: AppSizes.spaceS),
-                    child: ElevatedButton.icon(
-                      onPressed: widget.isScanning ? null : widget.onScanDevices,
-                      icon: widget.isScanning
-                          ? SizedBox(
-                              width: AppSizes.iconS * 0.75,
-                              height: AppSizes.iconS * 0.75,
-                              child: const CircularProgressIndicator(
-                                strokeWidth: AppSizes.borderMedium,
+                    child: SizedBox(
+                      height: 32,
+                      child: ElevatedButton.icon(
+                        onPressed: widget.isScanning ? null : widget.onScanDevices,
+                        icon: widget.isScanning
+                            ? SizedBox(
+                                width: AppSizes.iconS * 0.75,
+                                height: AppSizes.iconS * 0.75,
+                                child: const CircularProgressIndicator(
+                                  strokeWidth: AppSizes.borderMedium,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.bluetooth,
+                                size: AppSizes.iconS * 0.75,
                               ),
-                            )
-                          : const Icon(
-                              Icons.bluetooth,
-                              size: AppSizes.iconS * 0.75,
-                            ),
-                      label: Text(
-                        widget.isScanning ? 'Scanning...' : 'Scan Device',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
+                        label: Text(
+                          widget.isScanning ? 'Scanning...' : 'Scan Device',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSizes.paddingM,
-                          vertical: AppSizes.paddingS,
-                        ),
-                        minimumSize: const Size(0, 32),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppSizes.radiusS),
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSizes.paddingM,
+                            vertical: AppSizes.paddingS,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(AppSizes.radiusS),
+                          ),
                         ),
                       ),
                     ),
