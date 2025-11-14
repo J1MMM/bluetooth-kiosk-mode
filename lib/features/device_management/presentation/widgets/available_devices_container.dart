@@ -3,18 +3,20 @@ import 'package:flutter/material.dart';
 class AvailableDeviceContainer extends StatelessWidget {
   final String deviceName;
   final String deviceFeat;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final String connectionButton;
   final Color bgcolor;
   final Color fgcolor;
+  final bool isLoading;
 
   const AvailableDeviceContainer({
     required this.deviceName,
     required this.deviceFeat,
-    required this.onPressed,
+    this.onPressed,
     required this.connectionButton,
     required this.bgcolor,
     required this.fgcolor,
+    this.isLoading = false,
     super.key,
   });
 
@@ -63,12 +65,12 @@ class AvailableDeviceContainer extends StatelessWidget {
 
           /// This aligns the button properly without being pushed off
           SizedBox(
-            width: 68,
+            width: 90,
             height: 25,
             child: Align(
               alignment: Alignment.centerRight,
               child: ElevatedButton(
-                onPressed: onPressed,
+                onPressed: isLoading ? null : onPressed,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: bgcolor,
                   foregroundColor: fgcolor,
@@ -76,13 +78,41 @@ class AvailableDeviceContainer extends StatelessWidget {
                     horizontal: 2,
                     vertical: 3,
                   ),
+                  minimumSize: const Size(90, 25),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(5),
                   ),
+                  disabledBackgroundColor: bgcolor,
+                  disabledForegroundColor: fgcolor,
                 ),
-                child: Text(
-                  connectionButton,
-                  style: const TextStyle(fontSize: 10),
+                child: SizedBox(
+                  width: 90,
+                  child: Center(
+                    child: isLoading
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              SizedBox(
+                                width: 10,
+                                height: 10,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(fgcolor),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Connecting...',
+                                style: const TextStyle(fontSize: 9),
+                              ),
+                            ],
+                          )
+                        : Text(
+                            connectionButton,
+                            style: const TextStyle(fontSize: 10),
+                          ),
+                  ),
                 ),
               ),
             ),

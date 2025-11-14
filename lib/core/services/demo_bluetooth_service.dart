@@ -60,6 +60,7 @@ class DemoBluetoothService extends ChangeNotifier {
   String _status = "Idle";
   bool _isScanning = false;
   String? _connectedAddress;
+  String? _connectingAddress; // Track which device is currently connecting
 
   // Getters
   List<DemoBluetoothDevice> get pairedDevices =>
@@ -75,7 +76,9 @@ class DemoBluetoothService extends ChangeNotifier {
   String get status => _status;
   bool get isScanning => _isScanning;
   String? get connectedAddress => _connectedAddress;
+  String? get connectingAddress => _connectingAddress;
   bool get isConnected => _connectedAddress != null;
+  bool isConnectingTo(String address) => _connectingAddress == address;
 
   // Handle native method calls
   Future<dynamic> _handleNativeCall(MethodCall call) async {
@@ -195,6 +198,7 @@ class DemoBluetoothService extends ChangeNotifier {
 
   void _handleA2dpConnected(dynamic arguments) {
     _connectedAddress = arguments as String?;
+    _connectingAddress = null; // Clear connecting state when connected
 
     // Add connected device to the connected devices list if not already there
     if (_connectedAddress != null) {
@@ -241,6 +245,7 @@ class DemoBluetoothService extends ChangeNotifier {
 
   void _handleA2dpDisconnected() {
     _connectedAddress = null;
+    _connectingAddress = null; // Clear connecting state on disconnect
     _connectedDevices.clear(); // Clear connected devices list
     _status = "Disconnected";
     notifyListeners();
@@ -352,6 +357,7 @@ class DemoBluetoothService extends ChangeNotifier {
   // Connect to A2DP device
   Future<bool> connectA2dp(String address) async {
     try {
+      _connectingAddress = address;
       _status = "Connecting to $address...";
       notifyListeners();
 
@@ -363,11 +369,13 @@ class DemoBluetoothService extends ChangeNotifier {
         _status = "Connection initiated...";
       } else {
         _status = "Connection failed";
+        _connectingAddress = null;
       }
       notifyListeners();
       return result == true;
     } on PlatformException catch (e) {
       _status = "Connect error: ${e.message}";
+      _connectingAddress = null;
       notifyListeners();
       return false;
     }
@@ -381,6 +389,7 @@ class DemoBluetoothService extends ChangeNotifier {
       if (result == true) {
         _status = "Disconnected";
         _connectedAddress = null;
+        _connectingAddress = null; // Clear connecting state on disconnect
       } else {
         _status = "Disconnect failed";
       }

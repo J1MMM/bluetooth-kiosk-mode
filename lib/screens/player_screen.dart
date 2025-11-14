@@ -140,24 +140,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _onBluetoothStateChanged() {
     final isNowConnected = _bluetoothService.isConnected;
     
-    // Only switch to Media Library tab if a device just connected (transition from disconnected to connected)
-    // Don't switch if we're already on a different tab or if the state didn't actually change
-    if (isNowConnected && !_wasConnected && _selectedTab == 0) {
-      setState(() {
-        _selectedTab = 1; // Switch to Media Library tab
-      });
-    }
-
-    // If device disconnects while playing, stop media and switch back to Devices tab
+    // Removed automatic tab switching - user stays on current tab
+    // Playback continues uninterrupted during device switch
+    
+    // If device disconnects while playing, stop media
+    // But don't switch tabs - let user stay where they are
     if (!isNowConnected && activeMedia != null) {
       _stopCurrentMedia();
-      setState(() {
-        _selectedTab = 0; // Switch back to Devices tab
-      });
     }
     
     // Update the previous connection state
     _wasConnected = isNowConnected;
+    
+    // Trigger UI update to reflect connection state changes
+    setState(() {});
   }
 
   /// Stop current media and reset state
@@ -577,7 +573,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
       // If device is already connected, disconnect it
       if (isCurrentlyConnected) {
-        // Stop current media first
+        // Stop current media when disconnecting
         await _stopCurrentMedia();
         // Disconnect the device - wait for it to complete
         final disconnected = await _bluetoothService.disconnect();
@@ -592,15 +588,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
         }
         // Refresh device list after disconnection to update state
         await _bluetoothService.scanDevices();
-        // Don't switch tabs - stay on devices tab
+        // Don't switch tabs - stay on current tab
         return;
       }
 
       // If connecting to a different device while another is connected
+      // Preserve playback - do NOT stop media during device switch
       if (isConnectingToDifferentDevice) {
-        // Stop current media first
-        await _stopCurrentMedia();
-        // Disconnect current device
+        // Disconnect current device but keep media playing
+        // The media will seamlessly switch to the new device
         final disconnected = await _bluetoothService.disconnect();
         if (disconnected) {
           // Wait for disconnection to complete before connecting to new device
@@ -613,13 +609,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (device.isPaired) {
         // Device is paired but not connected, so connect
         await _bluetoothService.connectA2dp(device.address);
-        await Future.delayed(const Duration(milliseconds: 500));
-        await _bluetoothService.scanDevices();
+        // Don't wait or refresh - let the connection state update naturally
+        // This prevents page refreshes and keeps UI responsive
       } else {
         // Device is not paired, so pair it first
         await _bluetoothService.pairDevice(device.address);
         await Future.delayed(const Duration(milliseconds: 500));
-        await _bluetoothService.scanDevices();
+        // After pairing, connect automatically
+        await _bluetoothService.connectA2dp(device.address);
       }
     } catch (e) {
       // Handle errors gracefully
@@ -719,6 +716,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 final device = allDevices[index];
                 final isConnected =
                     device.address == _bluetoothService.connectedAddress;
+                final isConnecting = _bluetoothService.isConnectingTo(device.address);
                 String buttonText;
                 Color backgroundColor;
                 Color foregroundColor;
@@ -748,6 +746,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   connectionButton: buttonText,
                   bgcolor: backgroundColor,
                   fgcolor: foregroundColor,
+                  isLoading: isConnecting,
                 );
               },
             ),
