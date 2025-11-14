@@ -155,10 +155,20 @@ class DemoBluetoothService extends ChangeNotifier {
               )
               .toList();
 
-      // Update connected address if we have connected devices
+      // Update connected address based on connected devices list
+      // This ensures we sync with the actual Bluetooth state from native
       if (_connectedDevices.isNotEmpty) {
-        _connectedAddress = _connectedDevices.first.address;
-      } else if (connectedList.isEmpty) {
+        // Set connected address to the first connected device
+        final firstConnected = _connectedDevices.first;
+        _connectedAddress = firstConnected.address;
+        
+        // Ensure the connected device is also in paired devices list
+        // (in case it's not there yet)
+        if (!_pairedDevices.any((d) => d.address == firstConnected.address)) {
+          _pairedDevices.add(firstConnected);
+        }
+      } else {
+        // No connected devices, clear the connected address
         _connectedAddress = null;
       }
 
@@ -275,6 +285,30 @@ class DemoBluetoothService extends ChangeNotifier {
       if (result is Map) {
         final data = Map<String, dynamic>.from(result);
         _handleDevicesUpdated(data);
+      }
+      
+      // Also explicitly check for currently connected devices
+      // This ensures we detect already-connected devices on startup
+      try {
+        final connectedResult = await _channel.invokeMethod('getConnectedA2dpDevices');
+        if (connectedResult is List && connectedResult.isNotEmpty) {
+          final connectedList = connectedResult.map((e) => 
+            DemoBluetoothDevice.fromMap(Map<String, dynamic>.from(e))
+          ).map((device) => DemoBluetoothDevice(
+            name: device.name,
+            address: device.address,
+            isPaired: true,
+          )).toList();
+          
+          if (connectedList.isNotEmpty) {
+            _connectedDevices = connectedList;
+            _connectedAddress = connectedList.first.address;
+            notifyListeners();
+          }
+        }
+      } catch (e) {
+        // Ignore errors from getConnectedA2dpDevices - it's optional
+        debugPrint('Could not get connected devices: $e');
       }
     } on PlatformException catch (e) {
       _isScanning = false;

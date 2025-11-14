@@ -12,6 +12,8 @@ import androidx.annotation.RequiresApi
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RequiresApi(Build.VERSION_CODES.S)
 class MainActivity : FlutterActivity() {
@@ -154,9 +156,11 @@ class MainActivity : FlutterActivity() {
     }
 
     // Helper: get connected devices list
+    // This method retrieves connected A2DP devices, getting the profile proxy if needed
     private fun getConnectedDevices(): List<Map<String, String>> {
         val connectedDevices = mutableListOf<Map<String, String>>()
         
+        // If we already have the A2DP proxy, use it directly
         bluetoothA2dp?.let { a2dp ->
             try {
                 val connectedDevicesList = a2dp.connectedDevices
@@ -170,6 +174,43 @@ class MainActivity : FlutterActivity() {
                 )
             } catch (e: Exception) {
                 // Handle any security exceptions or other errors
+                e.printStackTrace()
+            }
+        } ?: run {
+            // If A2DP proxy is not available, get it to detect already-connected devices
+            // This is needed to detect already-connected devices on app startup
+            val latch = CountDownLatch(1)
+            adapter?.getProfileProxy(this, object : BluetoothProfile.ServiceListener {
+                override fun onServiceConnected(profile: Int, proxy: BluetoothProfile?) {
+                    if (profile == BluetoothProfile.A2DP) {
+                        val a2dpProxy = proxy as? BluetoothA2dp
+                        bluetoothA2dp = a2dpProxy
+                        try {
+                            val connectedDevicesList = a2dpProxy?.connectedDevices ?: emptyList()
+                            for (device in connectedDevicesList) {
+                                connectedDevices.add(
+                                    mapOf(
+                                        "name" to (device.name ?: "Unknown"),
+                                        "address" to device.address
+                                    )
+                                )
+                            }
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                        }
+                        latch.countDown()
+                    }
+                }
+
+                override fun onServiceDisconnected(profile: Int) {
+                    // Keep the proxy reference for reuse
+                }
+            }, BluetoothProfile.A2DP)
+            
+            // Wait for the profile connection (with timeout)
+            try {
+                latch.await(1, TimeUnit.SECONDS)
+            } catch (e: InterruptedException) {
                 e.printStackTrace()
             }
         }

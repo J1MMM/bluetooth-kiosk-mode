@@ -29,6 +29,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   // Tab navigation state (0 = Devices, 1 = Media Library)
   int _selectedTab = 0;
+  
+  // Track previous connection state to detect transitions
+  bool _wasConnected = false;
 
   // Note: Removed tab navigation - now using BaseLayout directly
 
@@ -74,14 +77,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
       await _bluetoothService.scanDevices();
       debugPrint('Bluetooth scan started on app init');
 
-      // Check for connected devices
+      // Check for connected devices and initialize connection state
       if (_bluetoothService.isConnected) {
         final connectedDevice = _bluetoothService.connectedDevices.first;
         debugPrint(
           'Already connected to: ${connectedDevice.name} (${connectedDevice.address})',
         );
+        // Set initial connection state to prevent unwanted tab switching
+        _wasConnected = true;
       } else {
         debugPrint('No device currently connected');
+        _wasConnected = false;
       }
     } catch (e) {
       debugPrint('Startup Bluetooth scan failed: $e');
@@ -132,20 +138,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// Handle Bluetooth state changes
   void _onBluetoothStateChanged() {
-    // If device connects, auto-switch to Media Library tab (index 1)
-    if (_bluetoothService.isConnected && _selectedTab == 0) {
+    final isNowConnected = _bluetoothService.isConnected;
+    
+    // Only switch to Media Library tab if a device just connected (transition from disconnected to connected)
+    // Don't switch if we're already on a different tab or if the state didn't actually change
+    if (isNowConnected && !_wasConnected && _selectedTab == 0) {
       setState(() {
         _selectedTab = 1; // Switch to Media Library tab
       });
     }
 
     // If device disconnects while playing, stop media and switch back to Devices tab
-    if (!_bluetoothService.isConnected && activeMedia != null) {
+    if (!isNowConnected && activeMedia != null) {
       _stopCurrentMedia();
       setState(() {
         _selectedTab = 0; // Switch back to Devices tab
       });
     }
+    
+    // Update the previous connection state
+    _wasConnected = isNowConnected;
   }
 
   /// Stop current media and reset state
@@ -559,8 +571,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _handleDemoDeviceAction(DemoBluetoothDevice device) async {
     try {
       final connectedAddress = _bluetoothService.connectedAddress;
+      final isCurrentlyConnected = connectedAddress == device.address;
       final isConnectingToDifferentDevice =
           connectedAddress != null && connectedAddress != device.address;
+
+      // If device is already connected, disconnect it
+      if (isCurrentlyConnected) {
+        // Stop current media first
+        await _stopCurrentMedia();
+        // Disconnect the device
+        await _bluetoothService.disconnect();
+        // Refresh device list after disconnection
+        await Future.delayed(const Duration(milliseconds: 300));
+        await _bluetoothService.scanDevices();
+        // Don't switch tabs - stay on devices tab
+        return;
+      }
 
       // If connecting to a different device while another is connected
       if (isConnectingToDifferentDevice) {
@@ -568,12 +594,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
         await _stopCurrentMedia();
         // Disconnect current device
         await _bluetoothService.disconnect();
+        await Future.delayed(const Duration(milliseconds: 300));
       }
 
-      if (connectedAddress == device.address) {
-        // Device is connected, so disconnect
-        await _bluetoothService.disconnect();
-      } else if (device.isPaired) {
+      if (device.isPaired) {
         // Device is paired but not connected, so connect
         await _bluetoothService.connectA2dp(device.address);
         await Future.delayed(const Duration(milliseconds: 500));
@@ -581,6 +605,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       } else {
         // Device is not paired, so pair it first
         await _bluetoothService.pairDevice(device.address);
+        await Future.delayed(const Duration(milliseconds: 500));
+        await _bluetoothService.scanDevices();
       }
     } catch (e) {
       // Handle errors gracefully
