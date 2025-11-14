@@ -579,10 +579,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (isCurrentlyConnected) {
         // Stop current media first
         await _stopCurrentMedia();
-        // Disconnect the device
-        await _bluetoothService.disconnect();
-        // Refresh device list after disconnection
-        await Future.delayed(const Duration(milliseconds: 300));
+        // Disconnect the device - wait for it to complete
+        final disconnected = await _bluetoothService.disconnect();
+        if (disconnected) {
+          debugPrint('Device disconnected successfully');
+          // Wait longer for disconnection to propagate and native callbacks
+          await Future.delayed(const Duration(milliseconds: 1000));
+        } else {
+          debugPrint('Disconnect returned false - may already be disconnected');
+          // Still wait a bit in case disconnect is in progress
+          await Future.delayed(const Duration(milliseconds: 500));
+        }
+        // Refresh device list after disconnection to update state
         await _bluetoothService.scanDevices();
         // Don't switch tabs - stay on devices tab
         return;
@@ -593,8 +601,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
         // Stop current media first
         await _stopCurrentMedia();
         // Disconnect current device
-        await _bluetoothService.disconnect();
-        await Future.delayed(const Duration(milliseconds: 300));
+        final disconnected = await _bluetoothService.disconnect();
+        if (disconnected) {
+          // Wait for disconnection to complete before connecting to new device
+          await Future.delayed(const Duration(milliseconds: 1000));
+        } else {
+          await Future.delayed(const Duration(milliseconds: 500));
+        }
       }
 
       if (device.isPaired) {

@@ -325,13 +325,35 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun disconnectA2dp(): Boolean {
+        // Try to disconnect targetDevice first if set
         targetDevice?.let { device ->
             bluetoothA2dp?.let { a2dp ->
                 try {
-                    val method = BluetoothA2dp::class.java.getMethod("disconnect", BluetoothDevice::class.java)
-                    method.invoke(a2dp, device)
-                    return true
+                    // Check if this device is actually connected
+                    if (a2dp.getConnectionState(device) == BluetoothProfile.STATE_CONNECTED) {
+                        val method = BluetoothA2dp::class.java.getMethod("disconnect", BluetoothDevice::class.java)
+                        method.invoke(a2dp, device)
+                        return true
+                    }
                 } catch (e: Exception) { e.printStackTrace() }
+            }
+        }
+        
+        // If targetDevice is not set or not connected, disconnect any connected device
+        bluetoothA2dp?.let { a2dp ->
+            try {
+                val connectedDevicesList = a2dp.connectedDevices
+                if (connectedDevicesList.isNotEmpty()) {
+                    // Disconnect the first connected device
+                    val deviceToDisconnect = connectedDevicesList[0]
+                    val method = BluetoothA2dp::class.java.getMethod("disconnect", BluetoothDevice::class.java)
+                    method.invoke(a2dp, deviceToDisconnect)
+                    // Update targetDevice to null since we disconnected
+                    targetDevice = null
+                    return true
+                }
+            } catch (e: Exception) { 
+                e.printStackTrace() 
             }
         }
         return false

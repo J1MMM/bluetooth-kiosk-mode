@@ -162,9 +162,18 @@ class DemoBluetoothService extends ChangeNotifier {
         final firstConnected = _connectedDevices.first;
         _connectedAddress = firstConnected.address;
         
-        // Ensure the connected device is also in paired devices list
-        // (in case it's not there yet)
-        if (!_pairedDevices.any((d) => d.address == firstConnected.address)) {
+        // Ensure the connected device is also in paired devices list with correct name
+        // (in case it's not there yet or name needs updating)
+        final pairedIndex = _pairedDevices.indexWhere((d) => d.address == firstConnected.address);
+        if (pairedIndex >= 0) {
+          // Update existing paired device name if it's "Unknown" or placeholder
+          if (_pairedDevices[pairedIndex].name == "Unknown" || 
+              _pairedDevices[pairedIndex].name == "Unknown Device" ||
+              _pairedDevices[pairedIndex].name == "Connected Device") {
+            _pairedDevices[pairedIndex] = firstConnected;
+          }
+        } else {
+          // Add to paired devices if not there
           _pairedDevices.add(firstConnected);
         }
       } else {
@@ -189,18 +198,41 @@ class DemoBluetoothService extends ChangeNotifier {
 
     // Add connected device to the connected devices list if not already there
     if (_connectedAddress != null) {
-      final existingDevice = _pairedDevices.firstWhere(
-        (device) => device.address == _connectedAddress,
-        orElse:
-            () => DemoBluetoothDevice(
-              name: "Unknown Device",
-              address: _connectedAddress!,
-              isPaired: true,
-            ),
-      );
+      // Search in all devices (paired + unpaired) first
+      DemoBluetoothDevice? existingDevice;
+      try {
+        existingDevice = allDevices.firstWhere(
+          (device) => device.address == _connectedAddress,
+        );
+      } catch (e) {
+        // Device not found in current lists, try to find it in connected devices
+        existingDevice = _connectedDevices.firstWhere(
+          (device) => device.address == _connectedAddress,
+          orElse: null,
+        );
+      }
+
+      // If still not found, create a device entry
+      // This can happen if connection happens before scan completes
+      if (existingDevice == null) {
+        // Trigger a scan to get device info properly
+        // For now, mark as paired since connected devices are typically paired
+        existingDevice = DemoBluetoothDevice(
+          name: "Connected Device", // Will be updated after scan
+          address: _connectedAddress!,
+          isPaired: true,
+        );
+        // Trigger scan to get actual device name
+        scanDevices();
+      }
 
       // Update connected devices list
       _connectedDevices = [existingDevice];
+      
+      // Ensure the device is in paired devices list if it's connected
+      if (existingDevice.isPaired && !_pairedDevices.any((d) => d.address == existingDevice!.address)) {
+        _pairedDevices.add(existingDevice);
+      }
     }
 
     _status = "Connected to $_connectedAddress";
