@@ -622,6 +622,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
         } else {
           await Future.delayed(const Duration(milliseconds: 500));
         }
+        
+        // Refresh device list after disconnection to ensure we have latest pairing state
+        // This is important when switching between devices that were previously paired
+        await _bluetoothService.scanDevices();
+        await Future.delayed(const Duration(milliseconds: 300));
       } else {
         // Even if no device was connected, set flag when pairing/connecting
         // This prevents media from stopping during the pairing/connection process
@@ -629,17 +634,47 @@ class _PlayerScreenState extends State<PlayerScreen> {
         debugPrint('Pairing/connecting to new device - preserving media playback');
       }
 
-      if (device.isPaired) {
+      // Check if device needs pairing or is already paired
+      // Get the current device state from the service to ensure we have the latest pairing status
+      final allDevices = _bluetoothService.allDevices;
+      final currentDevice = allDevices.firstWhere(
+        (d) => d.address == device.address,
+        orElse: () => device,
+      );
+      
+      if (currentDevice.isPaired) {
         // Device is paired but not connected, so connect
         await _bluetoothService.connectA2dp(device.address);
         // Don't wait or refresh - let the connection state update naturally
         // This prevents page refreshes and keeps UI responsive
       } else {
         // Device is not paired, so pair it first
-        await _bluetoothService.pairDevice(device.address);
-        await Future.delayed(const Duration(milliseconds: 500));
-        // After pairing, connect automatically
-        await _bluetoothService.connectA2dp(device.address);
+        final paired = await _bluetoothService.pairDevice(device.address);
+        if (paired) {
+          // Wait for pairing to complete and refresh device list
+          await Future.delayed(const Duration(milliseconds: 1500));
+          // Refresh device list to get updated pairing state
+          await _bluetoothService.scanDevices();
+          // Wait a bit more for the scan to complete
+          await Future.delayed(const Duration(milliseconds: 500));
+          
+          // Verify the device is now paired before connecting
+          final refreshedDevices = _bluetoothService.allDevices;
+          final refreshedDevice = refreshedDevices.firstWhere(
+            (d) => d.address == device.address,
+            orElse: () => device,
+          );
+          
+          if (refreshedDevice.isPaired) {
+            // After pairing, connect automatically
+            await _bluetoothService.connectA2dp(device.address);
+          } else {
+            debugPrint('Device pairing may not have completed yet, attempting connection anyway');
+            await _bluetoothService.connectA2dp(device.address);
+          }
+        } else {
+          debugPrint('Failed to pair device: ${device.address}');
+        }
       }
       
       // Clear switching flag after a timeout if connection doesn't complete
