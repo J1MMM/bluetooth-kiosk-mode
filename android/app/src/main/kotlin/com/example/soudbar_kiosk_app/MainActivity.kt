@@ -32,6 +32,12 @@ class MainActivity : FlutterActivity() {
                 BluetoothDevice.ACTION_FOUND -> {
                     val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                     if (device != null) {
+                        // Check if device is already paired - if so, skip it
+                        val isPaired = adapter?.bondedDevices?.any { it.address == device.address } == true
+                        if (isPaired) {
+                            return@onReceive // Skip paired devices
+                        }
+                        
                         val deviceMap = mapOf(
                             "name" to (device.name ?: "Unknown"),
                             "address" to (device.address ?: "")
@@ -190,9 +196,13 @@ class MainActivity : FlutterActivity() {
         // schedule stop discovery & push final result after 10s
         handler.postDelayed({
             adapter?.cancelDiscovery()
+            // Filter out any paired devices from unpaired list before sending final result
+            val pairedAddresses = getPairedList().map { it["address"] }.toSet()
+            val filteredUnpaired = unpairedDevices.filter { !pairedAddresses.contains(it["address"]) }
+            
             val payload: HashMap<String, Any> = HashMap()
             payload["paired"] = getPairedList() // Get fresh paired devices
-            payload["unpaired"] = ArrayList(unpairedDevices)
+            payload["unpaired"] = ArrayList(filteredUnpaired)
             payload["connected"] = getConnectedDevices() // Include connected devices
             methodChannel?.invokeMethod("devicesUpdated", payload)
             methodChannel?.invokeMethod("bluetoothScanFinished", null)

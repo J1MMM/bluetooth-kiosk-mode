@@ -27,7 +27,7 @@ android {
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // minSdk = flutter.minSdkVersion  // Updated to support kiosk_mode plugin
         // minSdk = flutter.minSdkVersion  // Updated to support kiosk_mode plugin
-        minSdk = 23  // Updated to support kiosk_mode plugin
+        minSdk = flutter.minSdkVersion  // Updated to support kiosk_mode plugin
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
