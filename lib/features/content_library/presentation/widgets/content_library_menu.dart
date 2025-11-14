@@ -18,32 +18,29 @@ class ContentLibraryMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(0, 0, 0, AppSizes.spaceS),
-      child: Row(
-        children: [
-          _buildFilterButton(
-            context: context,
-            label: AppStrings.allContent,
-            onPressed: allContent,
-            isSelected: selectedFilter == null,
-          ),
-          const SizedBox(width: AppSizes.spaceS),
-          _buildFilterButton(
-            context: context,
-            label: AppStrings.movies,
-            onPressed: movieContent,
-            isSelected: selectedFilter == MediaType.movie,
-          ),
-          const SizedBox(width: AppSizes.spaceS),
-          _buildFilterButton(
-            context: context,
-            label: AppStrings.music,
-            onPressed: musicContent,
-            isSelected: selectedFilter == MediaType.music,
-          ),
-        ],
-      ),
+    return Row(
+      children: [
+        _buildFilterButton(
+          context: context,
+          label: AppStrings.allContent,
+          onPressed: allContent,
+          isSelected: selectedFilter == null,
+        ),
+        const SizedBox(width: AppSizes.spaceS),
+        _buildFilterButton(
+          context: context,
+          label: AppStrings.movies,
+          onPressed: movieContent,
+          isSelected: selectedFilter == MediaType.movie,
+        ),
+        const SizedBox(width: AppSizes.spaceS),
+        _buildFilterButton(
+          context: context,
+          label: AppStrings.music,
+          onPressed: musicContent,
+          isSelected: selectedFilter == MediaType.music,
+        ),
+      ],
     );
   }
 
@@ -53,27 +50,35 @@ class ContentLibraryMenu extends StatelessWidget {
     required VoidCallback onPressed,
     required bool isSelected,
   }) {
-    return SizedBox(
-      height: AppSizes.buttonHeight,
-      child: OutlinedButton(
-        style: OutlinedButton.styleFrom(
-          backgroundColor:
-              isSelected ? AppColors.primary : AppColors.background,
-          foregroundColor:
-              isSelected ? AppColors.textOnPrimary : AppColors.textPrimary,
-          side: BorderSide(
-            color: isSelected ? AppColors.primary : AppColors.lightGrey,
+    return Expanded(
+      child: SizedBox(
+        height: AppSizes.buttonHeight + 4,
+        child: OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            backgroundColor:
+                isSelected ? AppColors.primary : AppColors.background,
+            foregroundColor:
+                isSelected ? AppColors.textOnPrimary : AppColors.textPrimary,
+            side: BorderSide(
+              color: isSelected ? AppColors.primary : AppColors.lightGrey,
+              width: AppSizes.borderThin,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppSizes.radiusS),
+            ),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSizes.paddingS,
+              vertical: AppSizes.paddingS,
+            ),
           ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppSizes.radiusS),
-          ),
-        ),
-        onPressed: onPressed,
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+          onPressed: onPressed,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+            ),
+            textAlign: TextAlign.center,
           ),
         ),
       ),
