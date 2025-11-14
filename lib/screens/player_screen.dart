@@ -142,14 +142,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// Handle Bluetooth state changes
   void _onBluetoothStateChanged() {
     final isNowConnected = _bluetoothService.isConnected;
+    final isConnecting = _bluetoothService.connectingAddress != null;
     
     // Removed automatic tab switching - user stays on current tab
     // Playback continues uninterrupted during device switch
     
     // If device disconnects while playing, stop media
     // BUT: Don't stop if we're in the middle of switching devices
-    // This allows seamless handover between devices
-    if (!isNowConnected && activeMedia != null && !_isSwitchingDevice) {
+    // OR if we're currently connecting/pairing to a device
+    // This allows seamless handover between devices and prevents interruption
+    // when pairing an unpaired device
+    if (!isNowConnected && activeMedia != null && !_isSwitchingDevice && !isConnecting) {
       _stopCurrentMedia();
     }
     
@@ -619,6 +622,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
         } else {
           await Future.delayed(const Duration(milliseconds: 500));
         }
+      } else {
+        // Even if no device was connected, set flag when pairing/connecting
+        // This prevents media from stopping during the pairing/connection process
+        _isSwitchingDevice = true;
+        debugPrint('Pairing/connecting to new device - preserving media playback');
       }
 
       if (device.isPaired) {
