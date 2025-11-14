@@ -38,7 +38,7 @@ class _MobileLayoutState extends State<MobileLayout> {
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(AppSizes.paddingXS),
+          padding: const EdgeInsets.all(AppSizes.paddingM),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -80,12 +80,7 @@ class _MobileLayoutState extends State<MobileLayout> {
                             // Content Display
                             Expanded(
                               child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  AppSizes.paddingM,
-                                  0,
-                                  AppSizes.paddingM,
-                                  AppSizes.paddingM,
-                                ),
+                                padding: const EdgeInsets.all(AppSizes.paddingM),
                                 child: _buildTabContent(),
                               ),
                             ),
@@ -111,7 +106,10 @@ class _MobileLayoutState extends State<MobileLayout> {
           children: [
             Row(
               children: [
-                const Icon(Icons.bluetooth_rounded),
+                const Icon(
+                  Icons.bluetooth_rounded,
+                  size: AppSizes.iconS,
+                ),
                 const SizedBox(width: AppSizes.spaceS),
                 Expanded(
                   child: Text(
@@ -119,6 +117,7 @@ class _MobileLayoutState extends State<MobileLayout> {
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
+                      letterSpacing: 0,
                     ),
                   ),
                 ),
@@ -128,21 +127,33 @@ class _MobileLayoutState extends State<MobileLayout> {
                     child: ElevatedButton.icon(
                       onPressed: widget.isScanning ? null : widget.onScanDevices,
                       icon: widget.isScanning
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
+                          ? SizedBox(
+                              width: AppSizes.iconS * 0.75,
+                              height: AppSizes.iconS * 0.75,
+                              child: const CircularProgressIndicator(
+                                strokeWidth: AppSizes.borderMedium,
                               ),
                             )
-                          : const Icon(Icons.bluetooth, size: 18),
-                      label: Text(widget.isScanning ? 'Scanning...' : 'Scan Device'),
+                          : const Icon(
+                              Icons.bluetooth,
+                              size: AppSizes.iconS * 0.75,
+                            ),
+                      label: Text(
+                        widget.isScanning ? 'Scanning...' : 'Scan Device',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
                       style: ElevatedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
                           horizontal: AppSizes.paddingM,
                           vertical: AppSizes.paddingS,
                         ),
                         minimumSize: const Size(0, 32),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppSizes.radiusS),
+                        ),
                       ),
                     ),
                   ),
@@ -156,7 +167,8 @@ class _MobileLayoutState extends State<MobileLayout> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(child: widget.contentLibraryMenu),
+            widget.contentLibraryMenu,
+            const SizedBox(height: AppSizes.spaceS),
             Expanded(child: widget.mediaContent),
           ],
         );
