@@ -51,25 +51,28 @@ class _MobileLayoutState extends State<MobileLayout> {
                 child: Column(
                   children: [
                     // Media Player Section
-                    Container(
-                      height:
-                          MediaQuery.of(context).size.height *
-                          0.5, // Provide fixed height for media player
-                      decoration: AppTheme.cardDecoration,
-                      child: widget.mediaPlayerContent,
+                    Expanded(
+                      flex: 3,
+                      child: Container(
+                        decoration: AppTheme.cardDecoration,
+                        child: widget.mediaPlayerContent,
+                      ),
                     ),
                     const SizedBox(height: AppSizes.spaceS),
 
                     // Content Navigation and Display Section
                     Expanded(
-                      flex: 3,
+                      flex: 2,
                       child: Container(
                         decoration: AppTheme.cardDecoration,
                         child: Column(
                           children: [
                             // Navigation Tabs
                             Padding(
-                              padding: const EdgeInsets.all(AppSizes.paddingM),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSizes.paddingM,
+                                vertical: AppSizes.paddingS,
+                              ),
                               child: ContentNavigationTabs(
                                 selectedIndex: widget.selectedTab,
                                 onTabChanged: widget.onTabChanged,
@@ -80,7 +83,11 @@ class _MobileLayoutState extends State<MobileLayout> {
                             // Content Display
                             Expanded(
                               child: Padding(
-                                padding: const EdgeInsets.all(AppSizes.paddingM),
+                                padding: const EdgeInsets.only(
+                                  left: AppSizes.paddingM,
+                                  right: AppSizes.paddingM,
+                                  bottom: AppSizes.paddingM,
+                                ),
                                 child: _buildTabContent(),
                               ),
                             ),

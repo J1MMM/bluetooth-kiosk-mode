@@ -101,7 +101,7 @@ class AvailableDeviceContainer extends StatelessWidget {
                                   valueColor: AlwaysStoppedAnimation<Color>(fgcolor),
                                 ),
                               ),
-                              const SizedBox(width: 4),
+                              const SizedBox(width: 8),
                               Text(
                                 'Connecting...',
                                 style: const TextStyle(fontSize: 9),
