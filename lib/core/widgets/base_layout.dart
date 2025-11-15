@@ -39,6 +39,8 @@ class BaseLayout extends StatelessWidget {
         mediaPlayerContent: mediaPlayerContent,
         mediaContent: mediaContent,
         contentLibraryMenu: contentLibraryMenu,
+        onScanDevices: onScanDevices,
+        isScanning: isScanning,
       );
     } else if (isTablet && screenHeight > screenWidth) {
       // Portrait tablet - no tabs needed for tablets, all content visible

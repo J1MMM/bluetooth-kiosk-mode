@@ -800,32 +800,36 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
               // Show empty state
               if (allDevices.isEmpty) {
-                return Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.bluetooth_searching,
-                        size: 48,
-                        color: Colors.grey.shade400,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'No Devices Found',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.grey.shade600,
+                return Expanded(
+                  child: Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.bluetooth_searching,
+                          size: 48,
+                          color: Colors.grey.shade400,
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      // ElevatedButton(
-                      //   onPressed: () async {
-                      //     await _bluetoothService.scanDevices();
-                      //   },
-                      //   child: const Text('Scan for Devices'),
-                      // ),
-                    ],
+                        const SizedBox(height: 12),
+                        Text(
+                          'No Devices Found',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        // ElevatedButton(
+                        //   onPressed: () async {
+                        //     await _bluetoothService.scanDevices();
+                        //   },
+                        //   child: const Text('Scan for Devices'),
+                        // ),
+                      ],
+                    ),
                   ),
                 );
               }
@@ -921,6 +925,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             movieContent: () => _filterContent(MediaType.movie),
             musicContent: () => _filterContent(MediaType.music),
             selectedFilter: _currentFilter,
+            expandButtons: !isTabletLandscape, // Don't expand buttons on tablet landscape
           ),
           mediaContent: ListenableBuilder(
             listenable: _mediaPlayerService,
