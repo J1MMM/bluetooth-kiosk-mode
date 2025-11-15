@@ -902,20 +902,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       //   'MediaPlayer currentMedia: ${_mediaPlayerService.currentMedia}',
                       // );
                       // print("isMobile: $isMobile, isVideo: $isVideo");
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSizes.paddingM,
-                          vertical: AppSizes.paddingM,
-                        ),
-                        child:
-                            activeMedia != null
-                                ? MediaPlayerSection(
-                                  media: activeMedia!,
-                                  onNext: _playNext,
-                                  onPrevious: _playPrevious,
-                                )
-                                : _buildNoDeviceOrMediaDisplay(),
-                      );
+                      return activeMedia != null
+                          ? MediaPlayerSection(
+                              media: activeMedia!,
+                              onNext: _playNext,
+                              onPrevious: _playPrevious,
+                              fullWidth: true, // Full width and no border radius on mobile
+                            )
+                          : Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSizes.paddingM,
+                                vertical: AppSizes.paddingM,
+                              ),
+                              child: _buildNoDeviceOrMediaDisplay(),
+                            );
                     },
                   )
                   : const SizedBox.shrink(), // hide player here if video in tablet landscape
@@ -933,25 +933,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
               // When tablet landscape and video → show player here
               if (isTabletLandscape && isVideo && activeMedia != null) {
                 return Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Positioned.fill(
-                      child: MediaPlayerSection(
-                        media: activeMedia!,
-                        onNext: _playNext,
-                        onPrevious: _playPrevious,
-                      ),
+                    // Video player that fills entire space
+                    MediaPlayerSection(
+                      media: activeMedia!,
+                      onNext: _playNext,
+                      onPrevious: _playPrevious,
+                      fullWidth: true, // Enable full width for tablet landscape
                     ),
                     Positioned(
-                      top: 5,
-                      left: 5,
+                      top: AppSizes.paddingM,
+                      right: AppSizes.paddingM,
                       child: IconButton(
                         icon: const Icon(
                           Icons.close,
                           color: Colors.white,
-                          size: 18,
+                          size: AppSizes.iconS,
                         ),
                         style: IconButton.styleFrom(
                           backgroundColor: Colors.black54,
+                          padding: const EdgeInsets.all(AppSizes.paddingS),
+                          minimumSize: const Size(AppSizes.iconS, AppSizes.iconS),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
                         onPressed: () {
                           setState(() {

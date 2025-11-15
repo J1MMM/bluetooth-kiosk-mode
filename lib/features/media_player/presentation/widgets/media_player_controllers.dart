@@ -11,8 +11,15 @@ class MediaPlayerSection extends StatefulWidget {
   final MediaModel media;
   final VoidCallback? onNext;
   final VoidCallback? onPrevious;
+  final bool fullWidth; // When true, video fills entire available space
 
-  const MediaPlayerSection({super.key, required this.media, this.onNext, this.onPrevious});
+  const MediaPlayerSection({
+    super.key,
+    required this.media,
+    this.onNext,
+    this.onPrevious,
+    this.fullWidth = false,
+  });
 
   @override
   State<MediaPlayerSection> createState() => _MediaPlayerSectionState();
@@ -186,16 +193,33 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
       final videoController = _mediaPlayerService.videoController;
       return videoController != null && videoController.value.isInitialized
           ? ClipRRect(
-            borderRadius: BorderRadius.circular(12.0),
+            borderRadius: widget.fullWidth
+                ? const BorderRadius.only(
+                    topLeft: Radius.circular(12.0),
+                    topRight: Radius.circular(12.0),
+                  )
+                : BorderRadius.circular(12.0),
             child: Stack(
+              fit: widget.fullWidth ? StackFit.expand : StackFit.loose,
               children: [
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: _toggleControlsVisibility,
-                  child: AspectRatio(
-                    aspectRatio: videoController.value.aspectRatio,
-                    child: VideoPlayer(videoController),
-                  ),
+                  child: widget.fullWidth
+                      ? SizedBox.expand(
+                          child: FittedBox(
+                            fit: BoxFit.cover,
+                            child: SizedBox(
+                              width: videoController.value.size.width,
+                              height: videoController.value.size.height,
+                              child: VideoPlayer(videoController),
+                            ),
+                          ),
+                        )
+                      : AspectRatio(
+                          aspectRatio: videoController.value.aspectRatio,
+                          child: VideoPlayer(videoController),
+                        ),
                 ),
                 // Floating volume slider (YouTube-like): appears on tap, hidden while playing
                 if (!videoController.value.isPlaying || _showVideoControls)
