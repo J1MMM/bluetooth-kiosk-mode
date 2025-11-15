@@ -116,7 +116,7 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
 
   /// Build the media display area (video player or audio icon)
   Widget _buildMediaDisplay(MediaPlayerStateData stateData) {
-    print('Building media display with state: $stateData');
+    // print('Building media display with state: $stateData');
     if (stateData.hasError) {
       return Container(
         decoration: BoxDecoration(

@@ -290,6 +290,8 @@ class DemoBluetoothService extends ChangeNotifier {
     try {
       final result = await _channel.invokeMethod('getConnectedA2dpDevices');
       if (result is List) {
+        debugPrint('====================================================================');
+        debugPrint('Connected devices: $result');
         return result
             .map(
               (e) => DemoBluetoothDevice.fromMap(Map<String, dynamic>.from(e)),
