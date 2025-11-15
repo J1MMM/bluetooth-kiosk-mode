@@ -887,9 +887,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
             },
           ),
 
-          // 🎬 Media Player Section (for music and video on mobile)
+          // 🎬 Media Player Section (for music and video on mobile only)
           mediaPlayerContent:
-              !isTabletLandscape || !isVideo
+              !isTabletLandscape
                   ? ListenableBuilder(
                     listenable: Listenable.merge([
                       _bluetoothService,
@@ -918,7 +918,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             );
                     },
                   )
-                  : const SizedBox.shrink(), // hide player here if video in tablet landscape
+                  : const SizedBox.shrink(), // hide player here in tablet landscape (shows in mediaContent instead)
 
           contentLibraryMenu: ContentLibraryMenu(
             allContent: () => _filterContent(null),
@@ -930,18 +930,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
           mediaContent: ListenableBuilder(
             listenable: _mediaPlayerService,
             builder: (context, child) {
-              // When tablet landscape and video → show player here
-              if (isTabletLandscape && isVideo && activeMedia != null) {
+              // When tablet landscape and media is playing → show player here (video or music)
+              if (isTabletLandscape && activeMedia != null) {
                 return Stack(
                   fit: StackFit.expand,
                   children: [
-                    // Video player that fills entire space
+                    // Media player that fills entire space (video or music)
                     MediaPlayerSection(
                       media: activeMedia!,
                       onNext: _playNext,
                       onPrevious: _playPrevious,
                       fullWidth: true, // Enable full width for tablet landscape
                     ),
+                    // Close button for both video and music
                     Positioned(
                       top: AppSizes.paddingM,
                       right: AppSizes.paddingM,
