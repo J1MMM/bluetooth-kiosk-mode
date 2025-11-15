@@ -590,33 +590,45 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Future<void> _pairAndConnect(DemoBluetoothDevice device) async {
-    final existingDevices = _bluetoothService.allDevices;
-    final current = existingDevices.firstWhere(
+    final existing = _bluetoothService.allDevices.firstWhere(
       (d) => d.address == device.address,
       orElse: () => device,
     );
-      debugPrint('current: $current');
-      debugPrint('existingDevices: $existingDevices');
 
-    if (current.isPaired) {
-      debugPrint('Device already paired → connecting directly');
+    debugPrint("========== Connect START ==========");
+    debugPrint("Target: ${existing.name} (${existing.address})");
+
+    // If already paired, jump straight to connect
+    if (existing.isPaired) {
+      debugPrint("Already paired → connect directly");
+      _bluetoothService.setConnecting(device.address);
+
       await _bluetoothService.connectA2dp(device.address);
       return;
     }
 
     // Pair first
-    debugPrint('Pairing device...');
+    debugPrint("Pairing...");
     final paired = await _bluetoothService.pairDevice(device.address);
 
-    if (paired) {
-      await Future.delayed(const Duration(milliseconds: 1500));
-
-      // Connect after pairing
-      debugPrint('Pairing complete → connecting...');
-      await _bluetoothService.connectA2dp(device.address);
-    } else {
-      debugPrint('Failed to pair device ${device.address}');
+    if (!paired) {
+      debugPrint("❌ Pairing failed");
+      return;
     }
+
+    // Wait for REAL OS paired signal
+    debugPrint("Waiting for OS to finish pairing…");
+
+    final ok = await _bluetoothService.waitForA2dpReady(device.address);
+    if (!ok) {
+      debugPrint("❌ A2DP not ready");
+      return;
+    }
+
+    debugPrint("Pairing done → connecting");
+
+    _bluetoothService.setConnecting(device.address);
+    await _bluetoothService.connectA2dp(device.address);
   }
 
   void _setSwitchingTimeout() {
@@ -673,6 +685,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// Handle device actions using demo Bluetooth service
   Future<void> _handleDemoDeviceAction(DemoBluetoothDevice device) async {
     try {
+      // ⛔ Prevent switching while A2DP is still switching
+      if (_bluetoothService.isSwitching) {
+        debugPrint("⛔ Ignored — A2DP still switching...");
+        return;
+      }
+
       final connectedAddress = _bluetoothService.connectedAddress;
       final isSameDevice = connectedAddress == device.address;
       final isSwitching =
@@ -705,14 +723,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
       // ------------------------------------------------------------
       // 3. No device connected yet → Pair + Connect normally
       // ------------------------------------------------------------
-    debugPrint('====================================================================');
-    debugPrint('No device connected yet → Pairing + Connecting normally');
+      debugPrint('====================================================================');
+      debugPrint('No device connected yet → Pairing + Connecting normally');
       await _pairAndConnect(device);
 
       // Clear switching flag safely
       _setSwitchingTimeout();
     } catch (e) {
       _isSwitchingDevice = false;
+      _bluetoothService.setConnecting(null); // Clear connecting state on error
       debugPrint('Device action error: $e');
     }
     debugPrint('====================================================================');

@@ -65,14 +65,38 @@ class MainActivity : FlutterActivity() {
             if (intent?.action == BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED) {
                 val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                 val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
-                if (device != null && device.address == targetDevice?.address) {
-                    when (state) {
-                        BluetoothProfile.STATE_CONNECTED -> methodChannel?.invokeMethod("a2dpConnected", device.address)
-                        BluetoothProfile.STATE_DISCONNECTED -> methodChannel?.invokeMethod("a2dpDisconnected", device.address)
+                if (device != null) {
+                    // Send real-time A2DP state updates for all devices
+                    val stateString = when (state) {
+                        BluetoothProfile.STATE_CONNECTED -> "connected"
+                        BluetoothProfile.STATE_DISCONNECTED -> "disconnected"
+                        BluetoothProfile.STATE_CONNECTING -> "connecting"
+                        BluetoothProfile.STATE_DISCONNECTING -> "disconnecting"
+                        else -> "unknown"
+                    }
+                    
+                    // Send detailed A2DP state event
+                    sendA2dpEvent(stateString, device.address)
+                    
+                    // Also send legacy events for backward compatibility
+                    if (device.address == targetDevice?.address) {
+                        when (state) {
+                            BluetoothProfile.STATE_CONNECTED -> methodChannel?.invokeMethod("a2dpConnected", device.address)
+                            BluetoothProfile.STATE_DISCONNECTED -> methodChannel?.invokeMethod("a2dpDisconnected", device.address)
+                        }
                     }
                 }
             }
         }
+    }
+    
+    // Helper function to send A2DP state events to Flutter
+    private fun sendA2dpEvent(state: String, address: String?) {
+        val payload = mapOf(
+            "state" to state,
+            "address" to (address ?: "")
+        )
+        methodChannel?.invokeMethod("onA2dpStateChanged", payload)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

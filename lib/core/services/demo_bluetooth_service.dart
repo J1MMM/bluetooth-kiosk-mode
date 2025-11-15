@@ -62,6 +62,10 @@ class DemoBluetoothService extends ChangeNotifier {
   String? _connectedAddress;
   String? _connectingAddress; // Track which device is currently connecting
 
+  // A2DP state stream for real-time connection state updates
+  final _a2dpStateController = StreamController<String>.broadcast();
+  Stream<String> get a2dpStateStream => _a2dpStateController.stream;
+
   // Getters
   List<DemoBluetoothDevice> get pairedDevices =>
       List.unmodifiable(_pairedDevices);
@@ -78,6 +82,7 @@ class DemoBluetoothService extends ChangeNotifier {
   String? get connectedAddress => _connectedAddress;
   String? get connectingAddress => _connectingAddress;
   bool get isConnected => _connectedAddress != null;
+  bool get isSwitching => _connectingAddress != null;
   bool isConnectingTo(String address) => _connectingAddress == address;
 
   // Handle native method calls
@@ -94,6 +99,15 @@ class DemoBluetoothService extends ChangeNotifier {
         break;
       case "a2dpDisconnected":
         _handleA2dpDisconnected();
+        break;
+      case "onA2dpStateChanged":
+        // Real-time A2DP state updates from Android
+        final state = call.arguments["state"] as String?;
+        final address = call.arguments["address"] as String?;
+        if (state != null) {
+          _a2dpStateController.add(state);
+          _handleA2dpState(state, address);
+        }
         break;
       case "bluetoothPermissionGranted":
         _handlePermissionGranted();
@@ -248,6 +262,35 @@ class DemoBluetoothService extends ChangeNotifier {
     _connectingAddress = null; // Clear connecting state on disconnect
     _connectedDevices.clear(); // Clear connected devices list
     _status = "Disconnected";
+    notifyListeners();
+  }
+
+  /// Handle real-time A2DP state changes from Android
+  void _handleA2dpState(String state, String? address) {
+    debugPrint("A2DP State changed: $state for address: $address");
+    
+    if (state == "connected") {
+      if (address != null) {
+        _connectedAddress = address;
+        _connectingAddress = null; // Clear connecting state when connected
+      }
+    } else if (state == "disconnected") {
+      if (address != null && _connectedAddress == address) {
+        _connectedAddress = null;
+      }
+    } else if (state == "connecting") {
+      if (address != null) {
+        _connectingAddress = address;
+      }
+    }
+
+    notifyListeners();
+  }
+
+  /// Set the device that is currently connecting
+  /// Pass null to clear the connecting state
+  void setConnecting(String? address) {
+    _connectingAddress = address;
     notifyListeners();
   }
 
@@ -462,8 +505,67 @@ class DemoBluetoothService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Wait for Android to finalize A2DP connection/ready state
+  /// After pairing, this waits for the OS to finish processing before connecting
+  /// Returns true if device becomes ready within timeout, false otherwise
+  Future<bool> waitForA2dpReady(String address) async {
+    final completer = Completer<bool>();
+    bool isReady = false;
+
+    // Listen for A2DP state changes or check if device is ready
+    final sub = a2dpStateStream.listen((event) {
+      // After pairing, we're waiting for the OS to finish processing
+      // We can proceed when we get any state update (meaning OS has processed the pairing)
+      // or specifically when we see the device is ready to connect
+      if (!completer.isCompleted) {
+        // Check if device is now in paired list (OS has finished pairing)
+        final deviceExists = allDevices.any((d) => d.address == address && d.isPaired);
+        if (deviceExists) {
+          isReady = true;
+          completer.complete(true);
+        }
+      }
+    });
+
+    // Also poll the device list periodically to check if pairing completed
+    // This handles cases where state stream doesn't fire immediately
+    int pollCount = 0;
+    final pollInterval = const Duration(milliseconds: 200);
+    Timer.periodic(pollInterval, (timer) {
+      if (completer.isCompleted) {
+        timer.cancel();
+        return;
+      }
+      
+      pollCount++;
+      final deviceExists = allDevices.any((d) => d.address == address && d.isPaired);
+      if (deviceExists) {
+        isReady = true;
+        completer.complete(true);
+        timer.cancel();
+      }
+      
+      // Stop polling after 40 attempts (8 seconds)
+      if (pollCount >= 40) {
+        timer.cancel();
+      }
+    });
+
+    // Timeout after 8 seconds
+    Future.delayed(const Duration(seconds: 8), () {
+      if (!completer.isCompleted) {
+        completer.complete(isReady);
+      }
+    });
+
+    final result = await completer.future;
+    sub.cancel();
+    return result;
+  }
+
   @override
   void dispose() {
+    _a2dpStateController.close();
     super.dispose();
   }
 }
