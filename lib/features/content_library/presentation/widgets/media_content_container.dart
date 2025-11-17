@@ -173,13 +173,15 @@ class MediaContentContainer extends StatelessWidget {
                           ),
                         ],
                       )
-                      : Column(
+                      : Row(
                         mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(buttonIcons, size: 12),
+                          Icon(buttonIcons, size: 14),
+                          const SizedBox(width: 4),
                           Text(
                             buttonText,
-                            style: TextStyle(fontSize: 8),
+                            style: const TextStyle(fontSize: 10),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ],

@@ -1,6 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.soudbar_kiosk_app">
 
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Local media access -->
+    <!-- Android 13+ granular media permissions -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <!-- Legacy external storage read (Android 12 and below) -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     
     <!-- Legacy Bluetooth permissions (pre-Android 12) -->
     <uses-permission android:name="android.permission.BLUETOOTH" 
@@ -24,7 +30,8 @@
     <application
         android:label="SONY Sound Bar Kiosk"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:requestLegacyExternalStorage="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"

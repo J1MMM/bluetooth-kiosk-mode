@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:async';
 import 'package:video_player/video_player.dart';
 import '../../../content_library/content_library.dart';
 import '../../../../core/services/media_player_service.dart';
@@ -8,8 +9,17 @@ import 'inline_volume_control.dart';
 
 class MediaPlayerSection extends StatefulWidget {
   final MediaModel media;
+  final VoidCallback? onNext;
+  final VoidCallback? onPrevious;
+  final bool fullWidth; // When true, video fills entire available space
 
-  const MediaPlayerSection({super.key, required this.media});
+  const MediaPlayerSection({
+    super.key,
+    required this.media,
+    this.onNext,
+    this.onPrevious,
+    this.fullWidth = false,
+  });
 
   @override
   State<MediaPlayerSection> createState() => _MediaPlayerSectionState();
@@ -17,6 +27,8 @@ class MediaPlayerSection extends StatefulWidget {
 
 class _MediaPlayerSectionState extends State<MediaPlayerSection> {
   late MediaPlayerService _mediaPlayerService;
+  bool _showVideoControls = false;
+  Timer? _controlsHideTimer;
 
   @override
   void initState() {
@@ -51,9 +63,27 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
 
   @override
   void dispose() {
+    _controlsHideTimer?.cancel();
     // Don't dispose the service as it's a singleton
     // The service manages its own lifecycle
     super.dispose();
+  }
+
+  void _toggleControlsVisibility() {
+    setState(() {
+      _showVideoControls = true;
+    });
+    _scheduleHideControls();
+  }
+
+  void _scheduleHideControls() {
+    _controlsHideTimer?.cancel();
+    _controlsHideTimer = Timer(const Duration(seconds: 2), () {
+      if (!mounted) return;
+      setState(() {
+        _showVideoControls = false;
+      });
+    });
   }
 
   @override
@@ -93,7 +123,7 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
 
   /// Build the media display area (video player or audio icon)
   Widget _buildMediaDisplay(MediaPlayerStateData stateData) {
-    print('Building media display with state: $stateData');
+    // print('Building media display with state: $stateData');
     if (stateData.hasError) {
       return Container(
         decoration: BoxDecoration(
@@ -163,23 +193,56 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
       final videoController = _mediaPlayerService.videoController;
       return videoController != null && videoController.value.isInitialized
           ? ClipRRect(
-            borderRadius: BorderRadius.circular(12.0),
+            borderRadius: widget.fullWidth
+                ? const BorderRadius.only(
+                    topLeft: Radius.circular(12.0),
+                    topRight: Radius.circular(12.0),
+                  )
+                : BorderRadius.circular(12.0),
             child: Stack(
+              fit: widget.fullWidth ? StackFit.expand : StackFit.loose,
               children: [
-                AspectRatio(
-                  aspectRatio: videoController.value.aspectRatio,
-                  child: VideoPlayer(videoController),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _toggleControlsVisibility,
+                  child: widget.fullWidth
+                      ? SizedBox.expand(
+                          child: FittedBox(
+                            fit: BoxFit.cover,
+                            child: SizedBox(
+                              width: videoController.value.size.width,
+                              height: videoController.value.size.height,
+                              child: VideoPlayer(videoController),
+                            ),
+                          ),
+                        )
+                      : AspectRatio(
+                          aspectRatio: videoController.value.aspectRatio,
+                          child: VideoPlayer(videoController),
+                        ),
                 ),
-                // Elegant volume control overlay
-                Positioned(
-                  top: 12,
-                  right: 12,
-                  child: InlineVolumeControl(
-                    mediaPlayerService: _mediaPlayerService,
-                    width: 100,
-                    activeColor: Colors.white,
+                // Floating volume slider (YouTube-like): appears on tap, hidden while playing
+                if (!videoController.value.isPlaying || _showVideoControls)
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 12,
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.55),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: InlineVolumeControl(
+                          mediaPlayerService: _mediaPlayerService,
+                          width: 220,
+                          activeColor: Colors.white,
+                          showLabel: false,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
               ],
             ),
           )
@@ -245,15 +308,30 @@ class _MediaPlayerSectionState extends State<MediaPlayerSection> {
 
   /// Build play controls
   Widget _buildPlayControls(MediaPlayerStateData stateData) {
+    // Use service state for consistent reactive updates
+    final isPlaying = stateData.isPlaying;
+    
     if (stateData.isVideo) {
       final videoController = _mediaPlayerService.videoController;
       return videoController != null
-          ? PlayControls(videoController: videoController)
+          ? PlayControls(
+              videoController: videoController,
+              onNext: widget.onNext,
+              onPrevious: widget.onPrevious,
+              mediaPlayerService: _mediaPlayerService,
+              isPlaying: isPlaying, // Use service state
+            )
           : const SizedBox.shrink();
     } else {
       final audioPlayer = _mediaPlayerService.audioPlayer;
       return audioPlayer != null
-          ? PlayControls(audioPlayer: audioPlayer)
+          ? PlayControls(
+              audioPlayer: audioPlayer,
+              onNext: widget.onNext,
+              onPrevious: widget.onPrevious,
+              mediaPlayerService: _mediaPlayerService,
+              isPlaying: isPlaying, // Use service state
+            )
           : const SizedBox.shrink();
     }
   }

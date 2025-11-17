@@ -11,6 +11,8 @@ class BaseLayout extends StatelessWidget {
   final Widget contentLibraryMenu;
   final int selectedTab;
   final ValueChanged<int> onTabChanged;
+  final VoidCallback? onScanDevices;
+  final bool isScanning;
 
   const BaseLayout({
     super.key,
@@ -20,6 +22,8 @@ class BaseLayout extends StatelessWidget {
     required this.contentLibraryMenu,
     this.selectedTab = 0,
     required this.onTabChanged,
+    this.onScanDevices,
+    this.isScanning = false,
   });
 
   @override
@@ -35,6 +39,8 @@ class BaseLayout extends StatelessWidget {
         mediaPlayerContent: mediaPlayerContent,
         mediaContent: mediaContent,
         contentLibraryMenu: contentLibraryMenu,
+        onScanDevices: onScanDevices,
+        isScanning: isScanning,
       );
     } else if (isTablet && screenHeight > screenWidth) {
       // Portrait tablet - no tabs needed for tablets, all content visible
@@ -55,6 +61,8 @@ class BaseLayout extends StatelessWidget {
         contentLibraryMenu: contentLibraryMenu,
         selectedTab: selectedTab,
         onTabChanged: onTabChanged,
+        onScanDevices: onScanDevices,
+        isScanning: isScanning,
       );
     }
   }

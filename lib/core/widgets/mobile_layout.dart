@@ -10,6 +10,8 @@ class MobileLayout extends StatefulWidget {
   final Widget contentLibraryMenu;
   final int selectedTab;
   final ValueChanged<int> onTabChanged;
+  final VoidCallback? onScanDevices;
+  final bool isScanning;
 
   const MobileLayout({
     super.key,
@@ -19,6 +21,8 @@ class MobileLayout extends StatefulWidget {
     required this.contentLibraryMenu,
     this.selectedTab = 0,
     required this.onTabChanged,
+    this.onScanDevices,
+    this.isScanning = false,
   });
 
   @override
@@ -34,7 +38,7 @@ class _MobileLayoutState extends State<MobileLayout> {
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(AppSizes.paddingXS),
+          padding: const EdgeInsets.all(AppSizes.paddingM),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -47,40 +51,43 @@ class _MobileLayoutState extends State<MobileLayout> {
                 child: Column(
                   children: [
                     // Media Player Section
-                    Container(
-                      height:
-                          MediaQuery.of(context).size.height *
-                          0.5, // Provide fixed height for media player
-                      decoration: AppTheme.cardDecoration,
-                      child: widget.mediaPlayerContent,
+                    Expanded(
+                      flex: 3,
+                      child: Container(
+                        decoration: AppTheme.cardDecoration,
+                        child: widget.mediaPlayerContent,
+                      ),
                     ),
                     const SizedBox(height: AppSizes.spaceS),
 
                     // Content Navigation and Display Section
                     Expanded(
-                      flex: 3,
+                      flex: 2,
                       child: Container(
                         decoration: AppTheme.cardDecoration,
                         child: Column(
                           children: [
                             // Navigation Tabs
                             Padding(
-                              padding: const EdgeInsets.all(AppSizes.paddingM),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSizes.paddingM,
+                                vertical: AppSizes.paddingS,
+                              ),
                               child: ContentNavigationTabs(
                                 selectedIndex: widget.selectedTab,
                                 onTabChanged: widget.onTabChanged,
                                 tabs: _contentTabs,
                               ),
                             ),
+                            const SizedBox(height: AppSizes.spaceS),
 
                             // Content Display
                             Expanded(
                               child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  AppSizes.paddingM,
-                                  0,
-                                  AppSizes.paddingM,
-                                  AppSizes.paddingM,
+                                padding: const EdgeInsets.only(
+                                  left: AppSizes.paddingM,
+                                  right: AppSizes.paddingM,
+                                  bottom: AppSizes.paddingM,
                                 ),
                                 child: _buildTabContent(),
                               ),
@@ -107,12 +114,61 @@ class _MobileLayoutState extends State<MobileLayout> {
           children: [
             Row(
               children: [
-                const Icon(Icons.bluetooth_rounded),
-                const SizedBox(width: AppSizes.spaceS),
-                Text(
-                  'Connected Sony Devices',
-                  style: Theme.of(context).textTheme.titleMedium,
+                const Icon(
+                  Icons.bluetooth_rounded,
+                  size: AppSizes.iconS,
                 ),
+                const SizedBox(width: AppSizes.spaceS),
+                Expanded(
+                  child: Text(
+                    'Connected Sony Devices',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0,
+                    ),
+                  ),
+                ),
+                if (widget.onScanDevices != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: AppSizes.spaceS),
+                    child: SizedBox(
+                      height: 32,
+                      child: ElevatedButton.icon(
+                        onPressed: widget.isScanning ? null : widget.onScanDevices,
+                        icon: widget.isScanning
+                            ? SizedBox(
+                                width: AppSizes.iconS * 0.75,
+                                height: AppSizes.iconS * 0.75,
+                                child: const CircularProgressIndicator(
+                                  strokeWidth: AppSizes.borderMedium,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.bluetooth,
+                                size: AppSizes.iconS * 0.75,
+                              ),
+                        label: Text(
+                          widget.isScanning ? 'Scanning...' : 'Scan Device',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSizes.paddingM,
+                            vertical: AppSizes.paddingS,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(AppSizes.radiusS),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
             const SizedBox(height: AppSizes.spaceS),
@@ -123,7 +179,8 @@ class _MobileLayoutState extends State<MobileLayout> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(child: widget.contentLibraryMenu),
+            widget.contentLibraryMenu,
+            const SizedBox(height: AppSizes.spaceS),
             Expanded(child: widget.mediaContent),
           ],
         );

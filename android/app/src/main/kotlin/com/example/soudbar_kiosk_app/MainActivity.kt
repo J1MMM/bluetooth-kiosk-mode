@@ -12,6 +12,8 @@ import androidx.annotation.RequiresApi
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RequiresApi(Build.VERSION_CODES.S)
 class MainActivity : FlutterActivity() {
@@ -32,6 +34,12 @@ class MainActivity : FlutterActivity() {
                 BluetoothDevice.ACTION_FOUND -> {
                     val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                     if (device != null) {
+                        // Check if device is already paired - if so, skip it
+                        val isPaired = adapter?.bondedDevices?.any { it.address == device.address } == true
+                        if (isPaired) {
+                            return@onReceive // Skip paired devices
+                        }
+                        
                         val deviceMap = mapOf(
                             "name" to (device.name ?: "Unknown"),
                             "address" to (device.address ?: "")
@@ -57,14 +65,38 @@ class MainActivity : FlutterActivity() {
             if (intent?.action == BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED) {
                 val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                 val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
-                if (device != null && device.address == targetDevice?.address) {
-                    when (state) {
-                        BluetoothProfile.STATE_CONNECTED -> methodChannel?.invokeMethod("a2dpConnected", device.address)
-                        BluetoothProfile.STATE_DISCONNECTED -> methodChannel?.invokeMethod("a2dpDisconnected", device.address)
+                if (device != null) {
+                    // Send real-time A2DP state updates for all devices
+                    val stateString = when (state) {
+                        BluetoothProfile.STATE_CONNECTED -> "connected"
+                        BluetoothProfile.STATE_DISCONNECTED -> "disconnected"
+                        BluetoothProfile.STATE_CONNECTING -> "connecting"
+                        BluetoothProfile.STATE_DISCONNECTING -> "disconnecting"
+                        else -> "unknown"
+                    }
+                    
+                    // Send detailed A2DP state event
+                    sendA2dpEvent(stateString, device.address)
+                    
+                    // Also send legacy events for backward compatibility
+                    if (device.address == targetDevice?.address) {
+                        when (state) {
+                            BluetoothProfile.STATE_CONNECTED -> methodChannel?.invokeMethod("a2dpConnected", device.address)
+                            BluetoothProfile.STATE_DISCONNECTED -> methodChannel?.invokeMethod("a2dpDisconnected", device.address)
+                        }
                     }
                 }
             }
         }
+    }
+    
+    // Helper function to send A2DP state events to Flutter
+    private fun sendA2dpEvent(state: String, address: String?) {
+        val payload = mapOf(
+            "state" to state,
+            "address" to (address ?: "")
+        )
+        methodChannel?.invokeMethod("onA2dpStateChanged", payload)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -148,9 +180,11 @@ class MainActivity : FlutterActivity() {
     }
 
     // Helper: get connected devices list
+    // This method retrieves connected A2DP devices, getting the profile proxy if needed
     private fun getConnectedDevices(): List<Map<String, String>> {
         val connectedDevices = mutableListOf<Map<String, String>>()
         
+        // If we already have the A2DP proxy, use it directly
         bluetoothA2dp?.let { a2dp ->
             try {
                 val connectedDevicesList = a2dp.connectedDevices
@@ -164,6 +198,43 @@ class MainActivity : FlutterActivity() {
                 )
             } catch (e: Exception) {
                 // Handle any security exceptions or other errors
+                e.printStackTrace()
+            }
+        } ?: run {
+            // If A2DP proxy is not available, get it to detect already-connected devices
+            // This is needed to detect already-connected devices on app startup
+            val latch = CountDownLatch(1)
+            adapter?.getProfileProxy(this, object : BluetoothProfile.ServiceListener {
+                override fun onServiceConnected(profile: Int, proxy: BluetoothProfile?) {
+                    if (profile == BluetoothProfile.A2DP) {
+                        val a2dpProxy = proxy as? BluetoothA2dp
+                        bluetoothA2dp = a2dpProxy
+                        try {
+                            val connectedDevicesList = a2dpProxy?.connectedDevices ?: emptyList()
+                            for (device in connectedDevicesList) {
+                                connectedDevices.add(
+                                    mapOf(
+                                        "name" to (device.name ?: "Unknown"),
+                                        "address" to device.address
+                                    )
+                                )
+                            }
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                        }
+                        latch.countDown()
+                    }
+                }
+
+                override fun onServiceDisconnected(profile: Int) {
+                    // Keep the proxy reference for reuse
+                }
+            }, BluetoothProfile.A2DP)
+            
+            // Wait for the profile connection (with timeout)
+            try {
+                latch.await(1, TimeUnit.SECONDS)
+            } catch (e: InterruptedException) {
                 e.printStackTrace()
             }
         }
@@ -190,9 +261,13 @@ class MainActivity : FlutterActivity() {
         // schedule stop discovery & push final result after 10s
         handler.postDelayed({
             adapter?.cancelDiscovery()
+            // Filter out any paired devices from unpaired list before sending final result
+            val pairedAddresses = getPairedList().map { it["address"] }.toSet()
+            val filteredUnpaired = unpairedDevices.filter { !pairedAddresses.contains(it["address"]) }
+            
             val payload: HashMap<String, Any> = HashMap()
             payload["paired"] = getPairedList() // Get fresh paired devices
-            payload["unpaired"] = ArrayList(unpairedDevices)
+            payload["unpaired"] = ArrayList(filteredUnpaired)
             payload["connected"] = getConnectedDevices() // Include connected devices
             methodChannel?.invokeMethod("devicesUpdated", payload)
             methodChannel?.invokeMethod("bluetoothScanFinished", null)
@@ -274,13 +349,35 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun disconnectA2dp(): Boolean {
+        // Try to disconnect targetDevice first if set
         targetDevice?.let { device ->
             bluetoothA2dp?.let { a2dp ->
                 try {
-                    val method = BluetoothA2dp::class.java.getMethod("disconnect", BluetoothDevice::class.java)
-                    method.invoke(a2dp, device)
-                    return true
+                    // Check if this device is actually connected
+                    if (a2dp.getConnectionState(device) == BluetoothProfile.STATE_CONNECTED) {
+                        val method = BluetoothA2dp::class.java.getMethod("disconnect", BluetoothDevice::class.java)
+                        method.invoke(a2dp, device)
+                        return true
+                    }
                 } catch (e: Exception) { e.printStackTrace() }
+            }
+        }
+        
+        // If targetDevice is not set or not connected, disconnect any connected device
+        bluetoothA2dp?.let { a2dp ->
+            try {
+                val connectedDevicesList = a2dp.connectedDevices
+                if (connectedDevicesList.isNotEmpty()) {
+                    // Disconnect the first connected device
+                    val deviceToDisconnect = connectedDevicesList[0]
+                    val method = BluetoothA2dp::class.java.getMethod("disconnect", BluetoothDevice::class.java)
+                    method.invoke(a2dp, deviceToDisconnect)
+                    // Update targetDevice to null since we disconnected
+                    targetDevice = null
+                    return true
+                }
+            } catch (e: Exception) { 
+                e.printStackTrace() 
             }
         }
         return false

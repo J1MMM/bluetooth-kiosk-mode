@@ -430,6 +430,10 @@ class NativeBluetoothService extends ChangeNotifier {
             )
             .toList();
 
+    // Get paired device addresses to filter duplicates
+    final pairedAddresses = _pairedDevices.map((d) => d.address).toSet();
+
+    // Filter out unpaired devices that are already in the paired list
     _unpairedDevices =
         unpairedList
             .map(
@@ -438,6 +442,7 @@ class NativeBluetoothService extends ChangeNotifier {
                 'isPaired': false,
               }),
             )
+            .where((device) => !pairedAddresses.contains(device.address))
             .toList();
 
     notifyListeners();
