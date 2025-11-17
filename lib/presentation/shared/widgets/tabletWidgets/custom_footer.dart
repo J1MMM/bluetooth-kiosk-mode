@@ -64,7 +64,7 @@ class CustomFooter extends StatelessWidget {
           ),
           const Spacer(),
           Text(
-            '© ${DateTime.now().year} Sony Corporation. All rights reserved. - Soundbar Demo v1.0.0',
+            '© ${DateTime.now().year} Sony Corporation. All rights reserved.',
             style: const TextStyle(
               color: Color(0xFF030211),
               fontSize: 10,
