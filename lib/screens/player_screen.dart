@@ -686,10 +686,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _handleDemoDeviceAction(DemoBluetoothDevice device) async {
     try {
       // ⛔ Prevent switching while A2DP is still switching
-      if (_bluetoothService.isSwitching) {
-        debugPrint("⛔ Ignored — A2DP still switching...");
-        return;
-      }
+      // if (_bluetoothService.isSwitching) {
+      //   debugPrint("⛔ Ignored — A2DP still switching...");
+      //   return;
+      // }
 
       final connectedAddress = _bluetoothService.connectedAddress;
       final isSameDevice = connectedAddress == device.address;
