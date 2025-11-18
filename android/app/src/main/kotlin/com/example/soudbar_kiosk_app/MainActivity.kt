@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
 import androidx.annotation.RequiresApi
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -19,13 +20,16 @@ import java.util.concurrent.TimeUnit
 class MainActivity : FlutterActivity() {
 
     private val CHANNEL = "com.example.soudbar_kiosk_app/bluetooth_a2dp"
+    private val KIOSK_CHANNEL = "com.example.soudbar_kiosk_app/kiosk_controls"
     private var bluetoothA2dp: BluetoothA2dp? = null
     private var targetDevice: BluetoothDevice? = null
     private var methodChannel: MethodChannel? = null
+    private var kioskControlChannel: MethodChannel? = null
     private val adapter: BluetoothAdapter? = BluetoothAdapter.getDefaultAdapter()
 
     private val unpairedDevices = mutableListOf<Map<String, String>>()
     private val handler = Handler(Looper.getMainLooper())
+    private var blockHardwareButtons = false
 
     // Scan receiver: collects discovered (unpaired) devices
     private val scanReceiver = object : BroadcastReceiver() {
@@ -102,6 +106,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        kioskControlChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, KIOSK_CHANNEL)
 
         // Register receivers
         registerReceiver(a2dpReceiver, IntentFilter(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED))
@@ -131,6 +136,16 @@ class MainActivity : FlutterActivity() {
                     val address = call.argument<String>("address")
                     if (address != null) result.success(unpairDevice(address))
                     else result.error("NO_ADDRESS", "No address provided", null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        kioskControlChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "setHardwareButtonsBlocked" -> {
+                    blockHardwareButtons = call.argument<Boolean>("blocked") ?: false
+                    result.success(null)
                 }
                 else -> result.notImplemented()
             }
@@ -387,5 +402,18 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
         try { unregisterReceiver(a2dpReceiver) } catch (e: Exception) {}
         try { unregisterReceiver(scanReceiver) } catch (e: Exception) {}
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (blockHardwareButtons && event.action == KeyEvent.ACTION_DOWN) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_VOLUME_UP,
+                KeyEvent.KEYCODE_VOLUME_DOWN,
+                KeyEvent.KEYCODE_VOLUME_MUTE -> {
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 }

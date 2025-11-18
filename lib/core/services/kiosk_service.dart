@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:kiosk_mode/kiosk_mode.dart' as kiosk;
 
 /// Service for managing kiosk mode functionality
 /// Provides methods to enable/disable kiosk mode and handle kiosk-related features
@@ -9,8 +11,12 @@ class KioskService {
   factory KioskService() => _instance;
   KioskService._internal();
 
+  static const MethodChannel _hardwareControlChannel =
+      MethodChannel('com.example.soudbar_kiosk_app/kiosk_controls');
+
   bool _isKioskModeEnabled = false;
   bool _isInitialized = false;
+  StreamSubscription<kiosk.KioskMode>? _kioskModeSubscription;
 
   /// Gets the current kiosk mode status
   bool get isKioskModeEnabled => _isKioskModeEnabled;
@@ -28,6 +34,9 @@ class KioskService {
       if (Platform.isAndroid) {
         // Configure the app for optimal kiosk experience
         await configureKioskExperience();
+        await _refreshKioskModeStatus();
+        _listenToKioskModeChanges();
+        await _setHardwareButtonsBlocked(false);
       }
 
       _isInitialized = true;
@@ -66,19 +75,27 @@ class KioskService {
 
     try {
       if (Platform.isAndroid) {
-        // Configure kiosk experience (immersive mode, orientation, etc)
-        await configureKioskExperience();
-        _isKioskModeEnabled = true;
-        debugPrint('Kiosk mode enabled successfully');
-        return true;
+        final didStart = await kiosk.startKioskMode();
+        if (didStart) {
+          // Configure kiosk experience (immersive mode, orientation, etc)
+          await configureKioskExperience();
+          _isKioskModeEnabled = true;
+          await _setHardwareButtonsBlocked(true);
+          debugPrint('Kiosk mode enabled successfully');
+          return true;
+        } else {
+          debugPrint('Kiosk mode start request was denied by the system');
+        }
       }
     } catch (e) {
       debugPrint('Failed to enable kiosk mode: $e');
       // For now, just configure immersive experience if kiosk mode fails
       await configureKioskExperience();
       _isKioskModeEnabled = true;
+      await _setHardwareButtonsBlocked(true);
       return true;
     }
+    await _refreshKioskModeStatus();
     return false;
   }
 
@@ -91,8 +108,10 @@ class KioskService {
 
     try {
       if (Platform.isAndroid) {
+        await kiosk.stopKioskMode();
         await disableImmersiveMode();
         _isKioskModeEnabled = false;
+        await _setHardwareButtonsBlocked(false);
         debugPrint('Kiosk mode disabled successfully');
         return true;
       }
@@ -101,8 +120,10 @@ class KioskService {
       // Fallback to just disabling immersive mode
       await disableImmersiveMode();
       _isKioskModeEnabled = false;
+      await _setHardwareButtonsBlocked(false);
       return true;
     }
+    await _refreshKioskModeStatus();
     return false;
   }
 
@@ -242,6 +263,7 @@ class KioskService {
     try {
       await disableKioskMode();
       await disableImmersiveMode();
+      await _setHardwareButtonsBlocked(false);
       debugPrint('Emergency exit from kiosk mode completed');
     } catch (e) {
       debugPrint('Failed to perform emergency exit: $e');
@@ -250,7 +272,55 @@ class KioskService {
 
   /// Disposes of the service and cleans up resources
   void dispose() {
+    _kioskModeSubscription?.cancel();
+    _kioskModeSubscription = null;
     _isInitialized = false;
+    _setHardwareButtonsBlocked(false);
     debugPrint('KioskService disposed');
+  }
+
+  Future<void> _refreshKioskModeStatus() async {
+    if (!Platform.isAndroid) {
+      _isKioskModeEnabled = false;
+      return;
+    }
+
+    try {
+      final status = await kiosk.getKioskMode();
+      _isKioskModeEnabled = status == kiosk.KioskMode.enabled;
+    } catch (e) {
+      debugPrint('Failed to refresh kiosk mode status: $e');
+    }
+  }
+
+  void _listenToKioskModeChanges() {
+    if (!Platform.isAndroid) return;
+
+    _kioskModeSubscription?.cancel();
+    _kioskModeSubscription = kiosk
+        .watchKioskMode(androidQueryPeriod: const Duration(seconds: 2))
+        .listen(
+      (mode) {
+        final isEnabled = mode == kiosk.KioskMode.enabled;
+        if (_isKioskModeEnabled != isEnabled) {
+          _isKioskModeEnabled = isEnabled;
+          debugPrint('Kiosk mode status changed: $_isKioskModeEnabled');
+        }
+      },
+      onError: (error) =>
+          debugPrint('Failed to listen to kiosk mode changes: $error'),
+    );
+  }
+
+  Future<void> _setHardwareButtonsBlocked(bool blocked) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _hardwareControlChannel.invokeMethod(
+        'setHardwareButtonsBlocked',
+        {'blocked': blocked},
+      );
+    } catch (e) {
+      debugPrint('Failed to update hardware button state: $e');
+    }
   }
 }

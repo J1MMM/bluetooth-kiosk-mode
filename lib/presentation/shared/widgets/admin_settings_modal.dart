@@ -968,21 +968,21 @@ class _AdminSettingsModalState extends State<AdminSettingsModal> {
                     const SizedBox(height: 16),
                     Column(
                       children: [
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton(
-                            onPressed: () async {
-                              await _kioskService.configureKioskExperience();
-                              _showOverlayMessage(
-                                'Kiosk experience configured',
-                              );
-                            },
-                            child: Text(
-                              'Configure Experience',
-                              style: TextStyle(fontSize: isMobile ? 14 : 16),
-                            ),
-                          ),
-                        ),
+                        // SizedBox(
+                        //   width: double.infinity,
+                        //   child: OutlinedButton(
+                        //     onPressed: () async {
+                        //       await _kioskService.configureKioskExperience();
+                        //       _showOverlayMessage(
+                        //         'Kiosk experience configured',
+                        //       );
+                        //     },
+                        //     child: Text(
+                        //       'Configure Experience',
+                        //       style: TextStyle(fontSize: isMobile ? 14 : 16),
+                        //     ),
+                        //   ),
+                        // ),
                         const SizedBox(height: 12),
                         SizedBox(
                           width: double.infinity,
